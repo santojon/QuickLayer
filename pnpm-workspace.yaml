@@ -1,0 +1,5 @@
+# Never resolve a version published less than a day ago.
+minimumReleaseAge: 1440
+
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,11 @@
+{
+  "name": "QuickLayer",
+  "author": "Jonathan Santos",
+  "api_version": 1,
+  "icon": "assets/tab-icon.svg",
+  "flags": [],
+  "publish": {
+    "tags": ["statistics", "play time", "sessions", "history"],
+    "description": "Remembers your play sessions on the device and shows them in cards beside the Quick Access menu, a Quick Access panel and a statistics page."
+  }
+}

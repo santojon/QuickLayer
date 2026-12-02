@@ -1,0 +1,13 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  define: { __QL_QA__: JSON.stringify("") },
+  // The linked packages would otherwise load their own copies of React.
+  resolve: { dedupe: ["react", "react-dom"] },
+  test: {
+    environment: "jsdom",
+    include: ["tests/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/prepare.ts"],
+    server: { deps: { inline: ["@shelveslabs/ui", "@shelveslabs/quicklayer-core"] } },
+  },
+});

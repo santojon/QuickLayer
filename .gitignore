@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.simulator/
+coverage/
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+quicklayer-v*
+.DS_Store
+.env
+.env.*
