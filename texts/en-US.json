@@ -1,0 +1,6 @@
+{
+  "files.failed": "The file could not be used",
+  "files.unreadable": "The file could not be read",
+  "panel.accounts.label": "Steam accounts",
+  "stats.detail.client": "On Steam: {duration} on every device"
+}
