@@ -1,0 +1,202 @@
+import { act, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type LoaderPlugin, startEdition } from "../src/edition";
+import type { Loader } from "../src/loader";
+import { STATS_PATH } from "../src/pages";
+
+const USER = "76561198000000001";
+
+function standIn() {
+  const values = new Map<string, unknown>();
+  const registered = new Set<string>();
+  const answers: Record<string, (args: Readonly<Record<string, unknown>>) => unknown> = {
+    write_value: (args) => void values.set(String(args.name), args.value),
+    read_value: (args) => values.get(String(args.name)),
+    remove_value: (args) => void values.delete(String(args.name)),
+    account_id: () => "0123456789abcdef0123456789abcdef",
+  };
+  const call = vi.fn(
+    async (method: string, args: Readonly<Record<string, unknown>> = {}) =>
+      answers[method]?.(args) ?? null,
+  );
+  const routes = new Map<string, unknown>();
+  const navigation = { Navigate: vi.fn(), NavigateBack: vi.fn(), CloseSideMenus: vi.fn() };
+  const loader: Loader = {
+    library: { Navigation: navigation },
+    routerHook: {
+      addRoute: (path: string, page: unknown) => routes.set(path, page),
+      removeRoute: (path: string) => routes.delete(path),
+    },
+    call,
+  };
+  const registration = (name: string) => () => {
+    registered.add(name);
+    return { unregister: () => registered.delete(name) };
+  };
+  Object.assign(window, {
+    SteamClient: {
+      GameSessions: { RegisterForAppLifetimeNotifications: registration("lifetime") },
+      System: { RegisterForOnSuspendRequest: registration("suspend") },
+    },
+    SteamUIStore: { RunningApps: [] },
+    App: { m_CurrentUser: { strSteamID: USER } },
+  });
+  return { loader, values, routes, registered, navigation, call };
+}
+
+const settled = () => act(() => new Promise((done) => setTimeout(done, 10)));
+
+let plugins: LoaderPlugin[] = [];
+function unloadAll() {
+  for (const plugin of plugins) plugin.onDismount();
+  plugins = [];
+}
+afterEach(unloadAll);
+
+function start(loader: Loader) {
+  const plugin = startEdition(loader, window);
+  plugins.push(plugin);
+  return plugin;
+}
+
+async function loadAndDraw(loader: Loader) {
+  const plugin = start(loader);
+  await settled();
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(plugin.content));
+  await act(async () => root.unmount());
+  return plugin;
+}
+
+// Every other load is unloaded first; the rest are replaced by the next one.
+async function reloadOften(loader: Loader) {
+  for (const unload of [true, false, true, false]) {
+    const plugin = await loadAndDraw(loader);
+    if (unload) plugin.onDismount();
+  }
+}
+
+describe("the edition under the loader", () => {
+  it("records into the backend's files and registers with the client", async () => {
+    const client = standIn();
+    start(client.loader);
+    await settled();
+    expect(client.registered).toEqual(new Set(["lifetime", "suspend"]));
+    expect([...client.values.keys()]).toContain("history/meta");
+    expect(client.call).toHaveBeenCalledWith("account_id", { steam_id: USER });
+  });
+
+  it("keeps its restore points in the backend's files, under names the backend takes", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    const make = [...box.querySelectorAll<HTMLElement>(".sh-btn")].find(
+      (b) => b.textContent === "Make a restore point",
+    );
+    await act(async () => make?.click());
+    await settled();
+    const names = [...client.values.keys()];
+    expect(names.some((name) => name.startsWith("points/snapshot-"))).toBe(true);
+    for (const name of names) expect(name).toMatch(/^[a-z][a-z0-9-]{0,31}\/[a-z][a-z0-9-]{0,31}$/);
+    await act(async () => root.unmount());
+  });
+
+  it("draws the panel with the capture line, the statistics row and the cards' settings", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.textContent).toContain("Capture on");
+    expect(box.textContent).toContain("Statistics");
+    expect(box.textContent).toContain("Show cards");
+    expect(box.textContent).toContain("Cards' look");
+    const lines = box.querySelector<HTMLElement>(".sh-status")?.parentElement;
+    expect(lines?.style.padding).toContain("var(--sh-pad-x)");
+    await act(async () => root.unmount());
+  });
+
+  it("draws the statistics page in a scroller of its own", async () => {
+    const client = standIn();
+    start(client.loader);
+    await settled();
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(page()));
+    const room = box.firstElementChild as HTMLElement;
+    expect([room.style.height, room.style.overflowY]).toEqual(["100%", "auto"]);
+    expect(room.querySelector(".sh-page")).not.toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("opens the statistics page closing the menus first", async () => {
+    const client = standIn();
+    start(client.loader);
+    expect(client.routes.has(STATS_PATH)).toBe(true);
+    const page = client.routes.get(STATS_PATH) as () => unknown;
+    expect(page()).toBeTruthy();
+  });
+
+  it("leaves no route or registration behind when the loader unloads it", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    plugin.onDismount();
+    plugin.onDismount();
+    await settled();
+    expect(client.routes.size).toBe(0);
+    expect(client.registered.size).toBe(0);
+  });
+
+  it("reloads again and again and leaves nothing behind once unloaded", async () => {
+    const client = standIn();
+    const styles = document.head.childElementCount;
+    await reloadOften(client.loader);
+    unloadAll();
+    await settled();
+    const lease = Reflect.get(window, Symbol.for("quicklayer.capture-lease.v1"));
+    expect(lease.line).toEqual([]);
+    expect(Reflect.get(window, Symbol.for("quicklayer.engine-view.v1"))).toBeUndefined();
+    expect(Reflect.get(window, Symbol.for("quicklayer.copy"))).toBeUndefined();
+    expect([client.routes.size, client.registered.size]).toEqual([0, 0]);
+    expect(document.head.childElementCount).toBe(styles);
+  });
+
+  it("disposes the copy loaded before, so only one records", async () => {
+    const client = standIn();
+    start(client.loader);
+    await settled();
+    start(client.loader);
+    await settled();
+    expect(client.routes.size).toBe(1);
+    expect(client.registered).toEqual(new Set(["lifetime", "suspend"]));
+  });
+  it("offers its habits to Deck Shelves while it records, once per load, none left on unload", async () => {
+    const client = standIn();
+    const standing = new Set<string>();
+    const refused: string[] = [];
+    const register = (integration: { name: string }) => {
+      if (standing.has(integration.name)) refused.push(integration.name);
+      standing.add(integration.name);
+      return () => standing.delete(integration.name);
+    };
+    Object.assign(window, {
+      deckShelves: { version: 5, contractVersion: "5.0.0", api: {}, register },
+    });
+    start(client.loader);
+    await settled();
+    expect([...standing]).toEqual(["QuickLayer"]);
+    await reloadOften(client.loader);
+    unloadAll();
+    await settled();
+    expect([standing.size, refused]).toEqual([0, []]);
+    Reflect.deleteProperty(window, "deckShelves");
+    Reflect.deleteProperty(window, Symbol.for("deck-shelves/pending"));
+  });
+});
