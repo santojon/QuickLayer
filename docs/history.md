@@ -1,0 +1,161 @@
+# History
+
+QuickLayer keeps a history of your play on the device. This page says what it
+records, how long each part is kept, what the export file holds, and how the
+full backup and the restore points bring it back.
+
+## What is recorded
+
+While capture is on, QuickLayer records what the Steam client reports about
+games: starts and stops, sleep and wake, and whether you are active or idle.
+Those raw events are turned into **sessions**: one game, from its start to its
+end, with its name, the time you were active, the account that was signed in and, on a
+device with a battery, the battery level at the start and the end.
+
+A session also carries marks for what the client did not report clearly: a
+start or an end that was not seen, a sleep without its wake, a session cut at
+12 hours, a clock change in the middle. The statistics page shows those marks,
+and a period that holds any of them says its time is estimated.
+
+Nothing else is recorded: no screenshots, no input, no network data, nothing
+about other apps.
+
+## How long it is kept
+
+The history has three layers, each kept for a different time:
+
+| Layer | What it is | Kept |
+|---|---|---|
+| Raw events | what the client reported, as it arrived | only until the sessions they make are safe (hours, two days at most) |
+| Sessions | each session in detail | 7, 30 or 90 days, set in the panel (30 by default) |
+| Daily totals | per game, account and day: sessions and active time | two years |
+
+When a session is older than the retention you set, it folds into the daily
+total of its day; the detail goes and the time stays. The history also has a
+storage budget of about 1 MB. Past it, sessions older than a week fold into
+daily totals first, then older than two days, then all; only after that do the
+oldest daily totals go.
+
+A correction you make to a session's time is kept with the session, and goes
+into its daily total when the session folds.
+
+## Pause and delete
+
+**Pause capture** in the panel stops recording new sessions; what is already
+there stays, and the pause survives a restart. **Delete history** removes
+every session, daily total and correction from the device, after a
+confirmation.
+
+A history saved by a newer version of QuickLayer than the one installed opens
+read-only: it is shown, but nothing is recorded, imported or corrected until
+the newer version is back.
+
+## Where it is stored
+
+The backend keeps each part of the history in its own JSON file, in the folder
+Decky Loader gives the plugin:
+
+```
+history/
+├── meta.json          the device's random id, the format version, counters
+├── raw.json           raw events still needed
+├── sessions.json      sessions within the retention
+├── daily.json         daily totals
+├── corrections.json   times corrected by hand
+├── prefs.json         the pause
+└── journal.json       only while a change that spans several files is written
+points/                restore points: an index and one file for each
+settings/
+└── values.json        the panel's settings
+secret                 the key the account's id is derived with
+```
+
+Each file is written whole beside the old one and moved into place, so a
+crash or a power loss leaves either the old file or the new one, never part of
+it. A change to several files at once, as when old sessions fold into daily
+totals, goes through the journal: cut halfway, it opens as the history before
+it or after it.
+
+## The export file
+
+**Export history** writes one JSON document, `quicklayer-history-<date>.json`,
+to a folder you pick under your home folder. The same history always exports
+the same text.
+
+```json
+{
+  "format": "quicklayer-history",
+  "version": 1,
+  "exportedAt": "2026-12-10T21:04:00.000Z",
+  "timeZone": "America/Sao_Paulo",
+  "utcOffsetMinutes": -180,
+  "durationUnit": "seconds",
+  "device": "<this device's id>",
+  "entries": [
+    {
+      "id": "<device>/<session id>",
+      "kind": "session",
+      "appId": 1000010,
+      "name": "Example Game",
+      "start": "2026-12-09T22:10:00.000Z",
+      "end": "2026-12-09T23:02:00.000Z",
+      "activeSeconds": 3000,
+      "observedSeconds": 3000,
+      "source": "observed",
+      "account": "<the account's derived id, or null>",
+      "marks": [],
+      "battery": { "state": "discharge", "from": 84, "to": 61 }
+    },
+    {
+      "id": "<device>/1000010/2026-10-02/<account or none>",
+      "kind": "daily",
+      "appId": 1000010,
+      "name": "Example Game",
+      "day": "2026-10-02",
+      "start": "2026-10-02T21:00:00.000Z",
+      "end": "2026-10-02T23:30:00.000Z",
+      "account": null,
+      "sessions": 2,
+      "activeSeconds": 7200,
+      "corrected": 0,
+      "source": "observed"
+    }
+  ]
+}
+```
+
+- Every instant is UTC, every duration is in whole seconds.
+- A session's `source` is `manual` when you corrected its time: `activeSeconds`
+  is your time and `observedSeconds` what was recorded. A daily total that
+  holds a correction says `mixed`.
+- `marks` lists what the client did not report clearly: `start-uncertain`,
+  `end-uncertain`, `sleep-uncertain`, `capped`, `clock-adjusted`.
+- A session still running is left out; it goes in the next export.
+- The client's own playtime and the settings never go into the file.
+
+## Importing
+
+**Import history** reads a `.json` file from under your home folder. Only
+QuickLayer's own format is accepted. Each entry is checked field by field; one
+that does not check out is skipped and counted, never repaired.
+
+An entry is added only when the history does not have it yet: a session by its
+id, a day by its daily total. Importing the same file again adds nothing, and
+a session imported on one device keeps its id when it is exported again from
+there, so passing a file between devices never counts play twice. Entries
+older than two years are left out.
+
+## Full backup and restore points
+
+**Back up everything** writes one `quicklayer-<date>.slvault` file, of up to
+8 MiB, with the whole history and the panel's settings. **Restore a backup**
+shows what the file holds before anything changes; its history merges as an
+import does, and its settings come back only when you ask.
+
+Before an import, a restore and **Delete history**, QuickLayer saves a restore
+point in `points/`. When one cannot be saved, nothing changes, and the panel
+offers **Continue without a restore point** to go on all the same. The five
+newest automatic points stay, and every point you make in the panel stays until
+you remove it. A point brings back the history and the pause, not the settings.
+When the history no longer reads, the panel offers the newest point before
+anything starts over.

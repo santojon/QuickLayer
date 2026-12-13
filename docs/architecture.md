@@ -1,0 +1,188 @@
+# Architecture
+
+QuickLayer remembers what you play and shows it back in cards beside the Quick
+Access menu, a Quick Access panel and a statistics page. This page describes
+how the plugin is put together and how its parts connect; it is meant for
+contributors and for anyone debugging the plugin on a device.
+
+## The plugin and the core
+
+Almost everything QuickLayer does lives in the **QuickLayer core**
+(`@shelveslabs/quicklayer-core`): the sessions built from the client's events,
+the history with its retention, export and import, the statistics, and the
+panel's pieces and the statistics page, drawn with `@shelveslabs/ui`. The core
+never touches the loader or the Steam client. It asks for what it needs
+through **ports**, small typed interfaces the plugin binds.
+
+This repository is the plugin that runs the core under Decky Loader. It holds:
+
+- the **entry** the loader calls, and one load of the plugin with its teardown;
+- the **bindings**, one per port, that answer the core from the loader and
+  from the Steam client, the app lifecycle read through
+  `@open-gaming-tools/steam`;
+- the **panel**, the **page** and the **cards**, put together from the core's
+  pieces, and the plugin's own texts;
+- the **link to Deck Shelves**, which offers it the core's habit fields and
+  play history over a period;
+- the **backend**, a small Python module that keeps the plugin's files.
+
+```mermaid
+flowchart TB
+    subgraph client["Steam client"]
+        apps["App lifecycle, account,<br/>battery, language, app store"]
+    end
+
+    subgraph loader["Decky Loader"]
+        frontend["Quick Access panel, router,<br/>file picker, UI library"]
+        python["Python runtime"]
+    end
+
+    subgraph plugin["QuickLayer"]
+        entry["Entry and bindings<br/>(this repository)"]
+        core["QuickLayer core<br/>sessions, history, statistics, views"]
+        backend["Backend<br/>main.py, backend/"]
+    end
+
+    frontend -->|"loads"| entry
+    entry -->|"reads"| apps
+    entry -->|"ports"| core
+    entry -->|"calls"| python
+    python --> backend
+```
+
+## Ports
+
+| Port | Binding | What it answers |
+|---|---|---|
+| `CaptureSource` | `src/capture.ts` | game starts and stops, sleep and wake, activity, from the client's app lifecycle; the games already running when capture starts |
+| `CaptureLease` | the core's `sharedLease` over the client's global object | which copy of the plugin records play (see below) |
+| `KeyValue` | `src/storage.ts` | the history's six keys, as files of the backend's `history` folder |
+| `AccountSource` | `src/account.ts` | the signed-in account, as an id the backend derives |
+| `BatterySource` | `src/battery.ts` | the battery's state and level |
+| `LocaleSource` | `src/locale.ts` | the client's language and its changes |
+| `ClientPlaytime` | `src/art.ts` | the client's own total for a game, beside QuickLayer's |
+| `ArtSource` | `src/art.ts` | each card's art, the client's copy of a file first, then the store's |
+| `HistoryFiles` | `src/files.ts` | saving and opening the export file where the user picks |
+| `Clock`, `Scheduler` | the core's `systemClock`, `systemScheduler` | the time and the one timer |
+
+Each binding reads what it is handed as a value of unknown shape and checks
+every member it uses (`src/shape.ts`). A read the client refuses, or one it
+does not offer, falls back to what the core already expects: no battery,
+English, one history for every account, capture not available.
+
+## Directory structure
+
+```
+main.py                 the backend's entry: the methods the frontend calls
+backend/
+└── quicklayer_files.py the plugin's files, the export and import, the account's id
+src/
+├── index.tsx           the entry the loader calls on each load
+├── edition.tsx         one load: dispose the copy before, bind the ports, start the engine, teardown
+├── loader.ts           what the plugin takes from the loader: UI library, backend call, router, picker
+├── client.ts           the client's own objects, read when asked
+├── capture.ts          the capture source over the app lifecycle
+├── copies.ts           the teardown each copy leaves for the next one
+├── storage.ts          the key-value port over the backend, with a call limit
+├── settings.ts         the declared settings over the backend's `settings` folder
+├── account.ts, battery.ts, locale.ts, art.ts, files.ts
+│                       the other bindings
+├── pages.ts            the statistics page's route
+├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
+├── ui.ts               the client pieces the UI library draws with
+├── panel.tsx           the panel, the page, the cards and the panel's icon
+├── context.ts          what the views are handed
+├── shape.ts            reads of values whose shape is not known
+├── i18n/               the plugin's own texts, joined with the core's
+└── shims/              React and the JSX runtime, taken from the client
+scripts/                the package and its checks
+simulator/              the panel and the page in a browser, over the core's scenarios
+tests/                  Vitest for the frontend, unittest for the backend and the package
+```
+
+## One load of the plugin
+
+The loader calls the entry once for each load. `startEdition` builds the
+engine over the bindings, registers the statistics page, loads the saved
+settings, starts capture, links to Deck Shelves and follows the Quick Access
+menu for the cards. The panel it hands back draws the capture line, the lease
+line, the running game, the statistics row, the settings and the privacy
+section; the loader's title bar names the plugin.
+
+The teardown the loader runs on unload stops capture, takes the cards away,
+removes the route and what Deck Shelves was offered, ends the engine's run and
+flushes the history. A loader does not always unload the copy it replaces, so
+each copy also leaves its teardown on the client's global object; the next
+copy runs it before it starts. A reload never leaves two copies recording.
+
+React and the JSX runtime are the client's own: the bundle reads them from the
+client's global object through `src/shims/`, and carries no copy.
+
+## The cards beside the menu
+
+The cards are the core's arrangement, drawn in an element of the plugin's own
+in the client's main window, with a root of the client's React DOM. Where the
+Quick Access menu's box lies comes from `@open-gaming-tools/steam`'s places,
+found once the client has made the menu, which may be after the plugin loads,
+and again whenever the client makes it anew. The box's style and class, its
+size and the menu window's visibility tell when the menu opens, closes or
+changes width.
+
+The cards show only while the menu is open and narrow. The stack takes a lane
+of 320 pixels against the menu, below the client's top bar, at most 400 tall;
+the list and the grid take the whole area left of the menu, between the top
+and bottom bars. A wide menu means something holds the room beside it, another
+plugin's column or the friends' chat, so the cards step aside until it narrows
+again. They also stay away while another copy of QuickLayer records play: that
+copy draws its own.
+
+## One capture per client
+
+Two copies of QuickLayer in the same client would count every session twice.
+The capture lease, which comes with the core, keeps one record on the client's
+global object: the first copy that asks holds the capture, the others wait in
+line and follow it. When the holder gives the capture up, the next one in line
+takes it and starts its own capture. A copy loaded again takes the place its
+earlier copy had.
+
+A copy that does not hold the lease records nothing. Its panel says so and
+draws the holder's history, which the holder shares on the same object, read
+only: pausing, deleting, importing and correcting stay with the holder. When
+the holder unloads, it leaves its export there, and the copy that takes over
+imports it the usual way, which never counts a session twice.
+
+## Deck Shelves
+
+The core's `./deck-shelves` entry turns each game's habits into six Deck
+Shelves fields for conditions and sorts, answers Deck Shelves' history queries
+over a period, and registers both through `@deck-shelves/api`'s client, which
+the bundle carries. They are offered only while this copy holds the capture
+lease and taken back when it loses it or unloads: the copy that records is the
+one whose history they read, and Deck Shelves takes one integration per name.
+
+The client queues the registration when Deck Shelves is not loaded yet, and
+Deck Shelves keeps it across its own reloads and updates, mounting it again
+each time it starts; nothing in the plugin listens for that. A copy loaded
+again cancels the earlier copy's registration in its teardown before it
+offers its own.
+
+## The backend
+
+`main.py` is the module the loader starts. Its methods take one object of
+named arguments and run their file work off the loader's event loop:
+
+| Method | What it does |
+|---|---|
+| `read_value`, `write_value`, `remove_value` | one JSON file per name, `<folder>/<key>.json`, in the plugin's folder |
+| `account_id` | 32 hex characters derived from the Steam ID with this install's secret |
+| `user_folder` | the user's home folder, where the file picker starts |
+| `save_text`, `open_text` | the export and the import, only inside the home folder |
+
+The plugin's folder is the settings folder the loader gives it. Every write
+goes to a temporary file beside the target and is moved into place, so a
+reader sees the old file or the new one, never part of it. Names are checked
+against a fixed pattern, and an import larger than any history is refused.
+[history.md](history.md) lists the files.
+
+The frontend gives up on a call that has waited 30 seconds, longer than any
+write the backend makes, so only a backend that is gone ends a call that way.
