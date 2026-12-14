@@ -23,7 +23,8 @@ function fakeLifecycle(running: AppLifecycle["running"], notices = ["lifetime"] 
       return () => void listeners.delete(listener);
     },
     running,
-    report: () => ({ notices: [...notices], runningList: true }),
+    launch: () => ({ ok: true }),
+    report: () => ({ notices: [...notices], runningList: true, launch: true }),
   };
   const tell = (e: AppLifecycleEvent) => {
     for (const listener of listeners) listener(e);

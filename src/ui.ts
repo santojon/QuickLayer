@@ -1,43 +1,82 @@
-// The client's own pieces the UI library draws with, taken from the loader's library: the focus
-// target and the button codes, the modal stack and its confirmation.
+// The client's pieces the UI library draws with. Each member comes from the first source that has
+// it: what the client has mounted, read through the steam package, then the loader's library,
+// which alone holds the client's menu and a modal stack. The dialogs themselves are the library's.
+// The focus moves to an element of the main window, the cards among them, through the client's
+// window.
+import type { ClientUi } from "@open-gaming-tools/steam";
 import type { HostUiPort } from "@shelveslabs/ui";
-import { cloneElement, createElement, Fragment, isValidElement, type ReactElement } from "react";
 import { isObject, memberOf, methodOf } from "./shape";
 
-// The modal stack lays what it is given at the top of the screen, under the client's top bar; the
-// library's own dialogs center themselves below it.
-const CENTERED = `[data-sh-plugin][data-sh-surface="modal"]:has(> .sh-confirm, > .sh-modal) {
-  box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
-  min-height: 100vh; padding: 56px 24px 24px;
-}`;
+const MEMBERS = {
+  focus: ["FocusTarget", "buttonCodes"],
+  choice: ["openMenu", "ActionMenu", "ActionMenuItem"],
+  dialogs: ["open"],
+} as const;
 
-// The props the stack gives the element it shows reach the dialog.
-function Centered({
-  dialog,
-  ...given
-}: {
-  readonly dialog: ReactElement;
-  readonly [prop: string]: unknown;
-}) {
-  return createElement(
-    Fragment,
-    null,
-    cloneElement(dialog, given),
-    createElement("style", null, CENTERED),
-  );
-}
+type Family = keyof typeof MEMBERS;
+const FAMILIES = Object.keys(MEMBERS) as Family[];
 
-const centered = (open: (element: unknown) => unknown) => (element: unknown) =>
-  open(isValidElement(element) ? createElement(Centered, { dialog: element }) : element);
-
-export function libraryUi(library: unknown): HostUiPort {
+/** The loader's focus target, its table of the pad's buttons, the client's menu and the modal
+ *  stack's opener, under the names its library gives them. */
+export function libraryMembers(library: unknown): HostUiPort {
   const take = (name: string) => {
     const value = memberOf(library, name);
     return isObject(value) ? value : undefined;
   };
-  const open = methodOf(library, "showModal");
   return {
     focus: { FocusTarget: take("Focusable"), buttonCodes: take("GamepadButton") },
-    dialogs: open ? { open: centered(open), ConfirmPrompt: take("ConfirmModal") } : {},
+    choice: {
+      openMenu: methodOf(library, "showContextMenu"),
+      ActionMenu: take("Menu"),
+      ActionMenuItem: take("MenuItem"),
+    },
+    dialogs: { open: methodOf(library, "showModal") },
+  };
+}
+
+const firstWith = (family: Family, name: string, sources: readonly HostUiPort[]) =>
+  sources.map((source) => memberOf(source[family], name)).find((member) => member !== undefined);
+
+function familyOf(family: Family, sources: readonly HostUiPort[], failed: ReadonlySet<string>) {
+  const names = MEMBERS[family].filter((name) => !failed.has(`${family}.${name}`));
+  return Object.fromEntries(names.map((name) => [name, firstWith(family, name, sources)]));
+}
+
+export interface EditionUi {
+  /** The one port every root draws with; its families are put on it anew as the sources change. */
+  readonly port: HostUiPort;
+  /** Looks for the client's members still absent. */
+  read(): void;
+  stop(): void;
+}
+
+/** The port over the client's mounted members and the loader's library, in that order. */
+export function editionUi(
+  mounted: ClientUi,
+  library: unknown,
+  warn: (what: string, error?: unknown) => void,
+  moveTo?: (element: Element) => boolean,
+): EditionUi {
+  const lent = libraryMembers(library);
+  const failed = new Set<string>();
+  const port: Record<string, unknown> = {};
+  const refresh = () => {
+    const sources = [mounted.map as HostUiPort, lent];
+    for (const family of FAMILIES) port[family] = familyOf(family, sources, failed);
+    if (moveTo) port.focus = { ...(port.focus as object), moveTo };
+  };
+  // A member that threw while it was drawn stays off until the plugin unloads.
+  port.reportFailure = (path: string, detail: string) => {
+    if (failed.has(path)) return;
+    failed.add(path);
+    warn(`the client's ${path} failed and was put aside`, detail);
+    refresh();
+  };
+  refresh();
+  const stop = mounted.subscribe(refresh);
+  return {
+    port: port as HostUiPort,
+    read: () => void mounted.read(),
+    stop,
   };
 }

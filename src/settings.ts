@@ -3,7 +3,9 @@
 // saving it fails, so the panel follows what the user chose.
 import type { KeyValue } from "@shelveslabs/quicklayer-core";
 import {
-  DEFAULT_SETTINGS,
+  ADDITIONAL_SECTION,
+  DEFAULT_SETTINGS as CORE_DEFAULTS,
+  NATIVE_SECTION,
   type PanelSettings,
   SETTINGS_DECLARATION,
 } from "@shelveslabs/quicklayer-core/presentation";
@@ -19,9 +21,20 @@ const KEY = "values";
 
 type Field = (typeof SETTINGS_DECLARATION.sections)[number]["fields"][number];
 
+// The native integrations and the additional features are kept beside the core's settings; the
+// panel draws them apart.
+const APART = [NATIVE_SECTION, ADDITIONAL_SECTION];
+
 const FIELDS: ReadonlyMap<string, Field> = new Map(
-  SETTINGS_DECLARATION.sections.flatMap((section) => section.fields.map((f) => [f.id, f])),
+  [...SETTINGS_DECLARATION.sections, ...APART].flatMap((section) =>
+    section.fields.map((f) => [f.id, f]),
+  ),
 );
+
+export const DEFAULT_SETTINGS: ShSettingsSnapshot = {
+  ...CORE_DEFAULTS,
+  ...Object.fromEntries(APART.flatMap((section) => section.fields.map((f) => [f.id, f.default]))),
+};
 
 const inRange = (field: Field, value: number) =>
   Number.isInteger(value) && value >= (field.min ?? value) && value <= (field.max ?? value);

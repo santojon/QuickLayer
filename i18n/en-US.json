@@ -1,6 +1,8 @@
 {
   "files.failed": "The file could not be used",
   "files.unreadable": "The file could not be read",
-  "panel.accounts.label": "Steam accounts",
+  "notice.update": "QuickLayer {version} is out",
+  "panel.cards.go": "Go to the cards",
+  "panel.cards.go-detail": "Right or B comes back here",
   "stats.detail.client": "On Steam: {duration} on every device"
 }

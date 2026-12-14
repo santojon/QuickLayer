@@ -1,7 +1,11 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  define: { __QL_QA__: JSON.stringify("") },
+  define: {
+    __QL_QA__: JSON.stringify(""),
+    __QL_QA_NATIVE__: JSON.stringify(false),
+    __QL_QA_LOCALE__: JSON.stringify(""),
+  },
   // The linked packages would otherwise load their own copies of React.
   resolve: { dedupe: ["react", "react-dom"] },
   test: {

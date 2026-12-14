@@ -8,7 +8,7 @@ import {
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boxBeside, cardsBeside, MARK, type MakeRoot, rootMaker } from "../src/beside";
+import { boxBeside, cardsBeside, MARK, type MakeRoot } from "../src/beside";
 
 const VIEW = { width: 854, height: 534 };
 const CLOSED: QuickAccessMeasure = { shown: false, wide: false, narrow: null, window: VIEW };
@@ -16,12 +16,12 @@ const NARROW: QuickAccessMeasure = { shown: true, wide: false, narrow: 348, wind
 const WIDE: QuickAccessMeasure = { shown: true, wide: true, narrow: null, window: VIEW };
 
 describe("where the cards go", () => {
-  it("puts the stack in the lane against the menu, at the top", () => {
+  it("gives the stack the area left of the menu, below the gap at the top", () => {
     expect(boxBeside(NARROW, VIEW, "stack")).toEqual({
-      left: 170,
+      left: 0,
       top: 56,
-      width: 320,
-      height: 400,
+      width: 490,
+      height: 420,
     });
   });
 
@@ -58,6 +58,8 @@ function standIn() {
   });
   let quickAccess: ClientPlaces["quickAccess"] = null;
   let reads = 0;
+  // While the client has no menu root, a read finds nothing.
+  let rootless = false;
   const places: ClientPlaces = {
     get quickAccess() {
       return quickAccess;
@@ -66,6 +68,7 @@ function standIn() {
     quickAccessTabs: null,
     read: async () => {
       reads++;
+      if (rootless) return report();
       quickAccess = {
         element: () => box,
         panelDocument: () => document,
@@ -94,7 +97,15 @@ function standIn() {
   const remount = () => {
     quickAccess = { element: () => null, panelDocument: () => null, measure: () => null };
   };
-  return { box, places, display, lease, open, remount, reads: () => reads };
+  // The client takes the menu's root away, and a read finds no new one until it comes back.
+  const unmount = () => {
+    rootless = true;
+    remount();
+  };
+  const rootBack = () => {
+    rootless = false;
+  };
+  return { box, places, display, lease, open, remount, unmount, rootBack, reads: () => reads };
 }
 
 const rootIn: MakeRoot = (host) => createRoot(host);
@@ -109,17 +120,20 @@ afterEach(() => {
 
 async function started(s: ReturnType<typeof standIn>, make: MakeRoot = rootIn) {
   const warn = vi.fn();
+  const tell = vi.fn();
   const stop = cardsBeside({
     places: s.places,
     rootIn: make,
     display: s.display,
     lease: s.lease,
     cards: () => <p>cards</p>,
+    mainView: () => window,
     warn,
+    tell,
   });
   stops.push(stop);
   await act(async () => {});
-  return { stop, warn };
+  return { stop, warn, tell };
 }
 
 const choose = (s: ReturnType<typeof standIn>, options: Partial<DisplayOptions>) =>
@@ -132,8 +146,8 @@ describe("the cards beside the Quick Access menu", () => {
     expect(layer()).toBeNull();
     await s.open(NARROW);
     expect(layer()?.textContent).toBe("cards");
-    expect(layer()?.style.left).toBe(`${innerWidth - 348 - 16 - 320}px`);
-    expect(layer()?.hasAttribute("inert")).toBe(true);
+    expect(layer()?.style.width).toBe(`${innerWidth - 348 - 16}px`);
+    expect(layer()?.hasAttribute("inert")).toBe(false);
     await s.open(CLOSED);
     expect(layer()).toBeNull();
   });
@@ -155,6 +169,51 @@ describe("the cards beside the Quick Access menu", () => {
     await s.open(NARROW);
     expect(s.reads()).toBe(2);
     expect(layer()).not.toBeNull();
+  });
+
+  it("reads the menu again when the main window wakes, after a read found no root", async () => {
+    const s = standIn();
+    await started(s);
+    await s.open(NARROW);
+    s.unmount();
+    await s.open(CLOSED);
+    await s.open(NARROW);
+    expect(layer()).toBeNull();
+    const before = s.reads();
+    s.rootBack();
+    await act(async () => window.dispatchEvent(new Event("blur")));
+    expect(s.reads()).toBe(before + 1);
+    expect(layer()).not.toBeNull();
+  });
+
+  it("stops reading on the window's wakes once the menu is found", async () => {
+    const s = standIn();
+    await started(s);
+    await s.open(NARROW);
+    const before = s.reads();
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(s.reads()).toBe(before);
+  });
+
+  it("draws again when its element left the page", async () => {
+    const s = standIn();
+    await started(s);
+    await s.open(NARROW);
+    layer()?.remove();
+    await s.open(CLOSED);
+    await s.open(NARROW);
+    expect(layer()?.textContent).toBe("cards");
+    layer()?.remove();
+    await choose(s, { mode: "grid" });
+    expect(layer()?.textContent).toBe("cards");
+  });
+
+  it("says why the cards were taken away", async () => {
+    const s = standIn();
+    const { tell } = await started(s);
+    await s.open(NARROW);
+    await s.open(CLOSED);
+    expect(tell).toHaveBeenCalledWith("the cards are taken away: the menu is closed or wide");
   });
 
   it("follows the mode and the cards' setting", async () => {
@@ -196,30 +255,5 @@ describe("the cards beside the Quick Access menu", () => {
     await s.open(CLOSED);
     await s.open(NARROW);
     expect(layer()).toBeNull();
-  });
-});
-
-describe("the roots", () => {
-  it("come from the client's React DOM when it makes them", () => {
-    const make = vi.fn(() => ({ render: vi.fn(), unmount: vi.fn() }));
-    const find = vi.fn();
-    const roots = rootMaker({ SP_REACTDOM: { createRoot: make } }, { findModuleByExport: find });
-    expect(roots(document.createElement("div"))).toBeDefined();
-    expect(find).not.toHaveBeenCalled();
-  });
-
-  it("come from the module the library finds otherwise, looked for once", () => {
-    const module = { createRoot: () => ({ render: vi.fn(), unmount: vi.fn() }) };
-    const find = vi.fn(() => module);
-    const roots = rootMaker({ SP_REACTDOM: {} }, { findModuleByExport: find });
-    roots(document.createElement("div"));
-    expect(roots(document.createElement("div"))).toBeDefined();
-    expect(find).toHaveBeenCalledOnce();
-  });
-
-  it("are none when nothing makes them", () => {
-    const roots = rootMaker({}, {});
-    expect(roots(document.createElement("div"))).toBeUndefined();
-    expect(rootMaker({ ReactDOM: { createRoot: () => ({}) } }, {})(document.body)).toBeUndefined();
   });
 });

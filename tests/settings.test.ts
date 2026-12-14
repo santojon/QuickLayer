@@ -1,7 +1,6 @@
 import { memoryKeyValue } from "@shelveslabs/quicklayer-core";
-import { DEFAULT_SETTINGS } from "@shelveslabs/quicklayer-core/presentation";
 import { describe, expect, it, vi } from "vitest";
-import { refusal, settingsOver } from "../src/settings";
+import { DEFAULT_SETTINGS, refusal, settingsOver } from "../src/settings";
 
 describe("the declared settings", () => {
   it("refuses a value its field cannot take", () => {
@@ -9,6 +8,7 @@ describe("the declared settings", () => {
     expect(refusal("missing", 1)).toBe("unknown-key");
     expect(refusal("showCards", "yes")).toBe("wrong-type");
     expect(refusal("retentionDays", 45)).toBe("not-an-option");
+    expect(refusal("nativeNotices", true)).toBeUndefined();
     expect(refusal("minSessionMinutes", 31)).toBe("out-of-range");
     expect(refusal("minSessionMinutes", 2.5)).toBe("out-of-range");
   });

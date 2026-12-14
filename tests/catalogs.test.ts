@@ -12,7 +12,7 @@ describe("the edition's texts", () => {
 
   it("names Steam where the core's texts stay neutral", () => {
     const [english, portuguese] = CATALOGS;
-    expect(english?.messages["panel.accounts.label"]).toBe("Steam accounts");
+    expect(english?.messages["stats.detail.client"]).toMatch(/^On Steam:/);
     expect(portuguese?.messages["stats.detail.client"]).toMatch(/^Na Steam:/);
   });
 });

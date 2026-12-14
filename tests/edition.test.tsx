@@ -1,3 +1,4 @@
+import * as React from "react";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,8 +8,11 @@ import { STATS_PATH } from "../src/pages";
 
 const USER = "76561198000000001";
 
+// The panel's sections open, as this device remembers them.
+const OPEN = { cards: true, history: true };
+
 function standIn() {
-  const values = new Map<string, unknown>();
+  const values = new Map<string, unknown>([["panel/panel-sections", OPEN]]);
   const registered = new Set<string>();
   const answers: Record<string, (args: Readonly<Record<string, unknown>>) => unknown> = {
     write_value: (args) => void values.set(String(args.name), args.value),
@@ -29,6 +33,7 @@ function standIn() {
       removeRoute: (path: string) => routes.delete(path),
     },
     call,
+    toast: () => false,
   };
   const registration = (name: string) => () => {
     registered.add(name);
@@ -55,7 +60,7 @@ function unloadAll() {
 afterEach(unloadAll);
 
 function start(loader: Loader) {
-  const plugin = startEdition(loader, window);
+  const plugin = startEdition(loader, window, React);
   plugins.push(plugin);
   return plugin;
 }
@@ -94,9 +99,8 @@ describe("the edition under the loader", () => {
     const box = document.createElement("div");
     const root = createRoot(box);
     await act(async () => root.render(plugin.content));
-    const make = [...box.querySelectorAll<HTMLElement>(".sh-btn")].find(
-      (b) => b.textContent === "Make a restore point",
-    );
+    const make = box.querySelector<HTMLElement>('[aria-label="Make a restore point"]');
+    expect(make).not.toBeNull();
     await act(async () => make?.click());
     await settled();
     const names = [...client.values.keys()];
@@ -116,8 +120,31 @@ describe("the edition under the loader", () => {
     expect(box.textContent).toContain("Statistics");
     expect(box.textContent).toContain("Show cards");
     expect(box.textContent).toContain("Cards' look");
-    const lines = box.querySelector<HTMLElement>(".sh-status")?.parentElement;
-    expect(lines?.style.padding).toContain("var(--sh-pad-x)");
+    // The cards are in the main window: without the client's way to move the focus there, no row.
+    expect(box.textContent).not.toContain("Go to the cards");
+    await act(async () => root.unmount());
+  });
+
+  it("keeps the notices on for whoever had them among the native integrations", async () => {
+    const client = standIn();
+    const before = { nativeIntegrations: true, nativeNotices: true, nativeConsent: "notices" };
+    client.values.set("settings/values", before);
+    start(client.loader);
+    await settled();
+    expect(client.values.get("settings/values")).toMatchObject({
+      showNotices: true,
+      nativeNotices: false,
+    });
+  });
+
+  it("offers the client's three tabs as native areas", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.textContent).toContain("Native integrations");
     await act(async () => root.unmount());
   });
 

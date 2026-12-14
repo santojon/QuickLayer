@@ -18,8 +18,8 @@
 QuickLayer is a plugin that remembers what you play on the device and shows
 it back: a few cards beside the Quick Access menu with what you have been
 playing and why, and a statistics page with play time by game and by period,
-opened from its Quick Access panel. It needs no tagging, keeps everything on the device
-and sends nothing anywhere.
+opened from its Quick Access panel. It needs no tagging, keeps everything on
+the device and sends nothing about you or your play.
 
 ## Contents
 
@@ -72,9 +72,10 @@ and sends nothing anywhere.
 - Stacked against the menu (the default), as a list or as a grid of 2, 3, 4
   or 6, with icons or without, in the client's look or QuickLayer's clean one;
   the settings are in the panel.
-- They take no focus and no input. When something widens the menu, like
-  another plugin's column or the friends' chat, the cards step aside until it
-  narrows again.
+- Selecting a card opens its game in the statistics; its menu also opens the
+  game's page, plays it or hides it from the cards. When something widens the
+  menu, like another plugin's column or the friends' chat, the cards step aside
+  until it narrows again. See [cards](docs/cards.md).
 
 ### Statistics
 
@@ -90,8 +91,8 @@ and sends nothing anywhere.
 
 ### History
 
-- Sessions are kept in detail for 7, 30 or 90 days. After that, each day
-  becomes a daily total per game, kept for two years.
+- Sessions are kept in detail for 7, 30 or 90 days, a year or everything.
+  After that, each day becomes a daily total per game, kept for two years.
 - The history stays under a fixed storage budget: past it, older sessions fold
   into daily totals first, and only then do the oldest totals go.
 - Capture can be paused, and the whole history deleted, from the panel.
@@ -112,9 +113,10 @@ and sends nothing anywhere.
 
 ### Panel and settings
 
-- The Quick Access panel says whether capture is on, paused or not available,
-  opens the statistics page, and holds the settings, the privacy section and
-  the file actions.
+- The Quick Access panel says whether capture is on, paused or not available
+  and opens the statistics page; below, the cards, the notifications, the
+  history with its files, the update check and the native integrations fold,
+  and stay as you left them on this device.
 - While a game runs, the panel shows it with its time so far, its place among
   the week's sessions, how long its sessions usually last and the battery it
   has used, each only when the history and the readings can tell.
@@ -122,6 +124,12 @@ and sends nothing anywhere.
   records play. The panel of the other says "Recorded by another QuickLayer"
   and shows that copy's history; it takes over, with that history, when the
   first one stops.
+- A long session, a low battery, a session's summary and a failed save can
+  show as the client's own notifications, each one turned on by you.
+- Where the client can move the focus beside the menu, **Go to the cards** in
+  the panel takes it to the cards; right or B comes back.
+- With **Check for updates** on, the panel's icon and a notification say when
+  a newer QuickLayer is out, on the beta channel too if you choose it.
 - English and Brazilian Portuguese, following the client's language.
 
 ### Deck Shelves
@@ -188,7 +196,11 @@ workflow; the manifest and the list can be checked the same way.
 ## Privacy
 
 Everything stays on the device, in the folder the loader gives the plugin:
-nothing is sent anywhere, there is no analytics and no sign-in. The history
+there is no analytics and no sign-in. Besides the game art the client has not
+cached, from Steam's image servers, the only request is the update check, on
+by default and off with **Check for updates** in the panel: on each load and
+when you change the check, the backend reads GitHub's public list of this
+repository's releases, sending nothing about you or your play. The history
 does not keep your Steam ID; the backend turns it into an id of its own with a
 secret made on the first start, so the id leads nowhere outside this install.
 Exports are written, and imports read, only inside your
@@ -198,6 +210,13 @@ home folder, and deleting the history from the panel removes it for good.
 
 - [Architecture](docs/architecture.md): how the plugin is put together, the
   ports it binds, the backend
+- [Panel](docs/panel.md): what it shows, the notifications, the update check
+- [Cards](docs/cards.md): layouts, the notes when there is little to say, what
+  a card does
+- [Statistics](docs/statistics.md): periods, a game's sessions, corrections,
+  accounts
+- [Native integrations](docs/native-integrations.md): QuickLayer's sections in
+  the client's tabs
 - [History](docs/history.md): what is recorded, how long it is kept, the
   export file
 - [Development guide](docs/development.md): getting started, commands, checks, releases

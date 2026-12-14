@@ -27,7 +27,7 @@ The history has three layers, each kept for a different time:
 | Layer | What it is | Kept |
 |---|---|---|
 | Raw events | what the client reported, as it arrived | only until the sessions they make are safe (hours, two days at most) |
-| Sessions | each session in detail | 7, 30 or 90 days, set in the panel (30 by default) |
+| Sessions | each session in detail | 7, 30 or 90 days, a year or everything, set in the panel (30 by default) |
 | Daily totals | per game, account and day: sessions and active time | two years |
 
 When a session is older than the retention you set, it folds into the daily
@@ -41,9 +41,17 @@ into its daily total when the session folds.
 
 ## Pause and delete
 
-**Pause capture** in the panel stops recording new sessions; what is already
-there stays, and the pause survives a restart. **Delete history** removes
-every session, daily total and correction from the device, after a
+The panel's **History** section holds how long sessions are kept, the shortest
+launch that counts, the history's size and where it is saved, its files and
+its restore points. Folded, its title still says how long sessions are kept.
+
+<p align="center">
+  <img src="../assets/screenshots/history-section.png" alt="The panel's History section" width="320">
+</p>
+
+**Pause capture** stops recording new sessions; what is already there stays,
+and the pause survives a restart. **Delete history**, last in the section,
+removes every session, daily total and correction from the device, after a
 confirmation.
 
 A history saved by a newer version of QuickLayer than the one installed opens
@@ -65,6 +73,9 @@ history/
 ├── prefs.json         the pause
 └── journal.json       only while a change that spans several files is written
 points/                restore points: an index and one file for each
+panel/
+├── panel-sections.json  which of the panel's sections are open
+└── dismissed-update.json  the update the panel's notice was dismissed for
 settings/
 └── values.json        the panel's settings
 secret                 the key the account's id is derived with
@@ -78,9 +89,9 @@ it or after it.
 
 ## The export file
 
-**Export history** writes one JSON document, `quicklayer-history-<date>.json`,
-to a folder you pick under your home folder. The same history always exports
-the same text.
+**Export history**, on the **History file** row, writes one JSON document,
+`quicklayer-history-<date>.json`, to a folder you pick under your home folder.
+The same history always exports the same text.
 
 ```json
 {
@@ -147,10 +158,11 @@ older than two years are left out.
 
 ## Full backup and restore points
 
-**Back up everything** writes one `quicklayer-<date>.slvault` file, of up to
-8 MiB, with the whole history and the panel's settings. **Restore a backup**
-shows what the file holds before anything changes; its history merges as an
-import does, and its settings come back only when you ask.
+**Back up everything**, on the **Full backup** row, writes one
+`quicklayer-<date>.slvault` file, of up to 8 MiB, with the whole history and
+the panel's settings. **Restore a backup** shows what the file holds before
+anything changes; its history merges as an import does, and its settings come
+back only when you ask.
 
 Before an import, a restore and **Delete history**, QuickLayer saves a restore
 point in `points/`. When one cannot be saved, nothing changes, and the panel
@@ -158,4 +170,5 @@ offers **Continue without a restore point** to go on all the same. The five
 newest automatic points stay, and every point you make in the panel stays until
 you remove it. A point brings back the history and the pause, not the settings.
 When the history no longer reads, the panel offers the newest point before
-anything starts over.
+anything starts over: **Restore it** brings it back, **Start over** begins an
+empty history.

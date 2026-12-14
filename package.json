@@ -23,6 +23,7 @@
   "dependencies": {
     "@deck-shelves/api": "link:../../ShelvesLabs/deck-shelves-api",
     "@open-gaming-tools/steam": "0.4.0",
+    "@shelveslabs/data": "link:../../ShelvesLabs/data",
     "@shelveslabs/quicklayer-core": "link:../../ShelvesLabs/quicklayer-core",
     "@shelveslabs/ui": "link:../../ShelvesLabs/ui"
   },

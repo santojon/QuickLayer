@@ -1,2 +1,6 @@
 /** The QA scenario a development build was made with; empty in a production build. */
 declare const __QL_QA__: string;
+/** Whether a development build turns the sections in the client's tabs on. */
+declare const __QL_QA_NATIVE__: boolean;
+/** The language a development build forces; empty otherwise. */
+declare const __QL_QA_LOCALE__: string;

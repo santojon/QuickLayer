@@ -1,7 +1,12 @@
-import { createEngine, memoryKeyValue } from "@shelveslabs/quicklayer-core";
+import {
+  createEngine,
+  fixedLocale,
+  memoryKeyValue,
+  nativeAreaOn,
+} from "@shelveslabs/quicklayer-core";
 import { SCENARIOS } from "@shelveslabs/quicklayer-core/testing";
 import { describe, expect, it, vi } from "vitest";
-import { onAccounts, sampleHistory } from "../src/qa";
+import { onAccounts, qaLocale, qaNative, sampleHistory } from "../src/qa";
 
 const ME = "0123456789abcdef0123456789abcdef";
 
@@ -46,5 +51,25 @@ describe("the sessions of a QA build", () => {
     expect(mine).toBeGreaterThan(0);
     expect(all).toBeGreaterThan(mine);
     await engine.dispose();
+  });
+});
+
+describe("the screenshots' QA build", () => {
+  it("turns every area of the client's tabs on and accepted", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const values: Record<string, unknown> = {};
+    qaNative({
+      set(id, value) {
+        values[id] = value;
+        return { status: "ok" };
+      },
+    });
+    for (const area of ["performance", "notifications", "quick-settings"] as const)
+      expect(nativeAreaOn(values, area), area).toBe(true);
+  });
+
+  it("follows the client's language unless the build forces one", () => {
+    const client = fixedLocale("pt-BR");
+    expect(qaLocale(client)).toBe(client);
   });
 });

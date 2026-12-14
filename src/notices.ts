@@ -1,0 +1,47 @@
+// The notices the user turned on, as toasts on the loader's toaster, only while this copy records
+// play here: the copy that holds the capture is the one that tells.
+import { followNotices, type Notice, noticeRules } from "@shelveslabs/quicklayer-core";
+import { noticeText } from "@shelveslabs/quicklayer-core/presentation";
+import { createElement } from "react";
+import { type EditionContext, NAME } from "./context";
+import type { Loader } from "./loader";
+import type { Settings } from "./settings";
+import { Logo } from "./panel";
+
+/** Follows the notices; where the loader lends no toaster, each one only goes to the log. */
+export function toastNotices(
+  ctx: EditionContext,
+  toast: Loader["toast"],
+  settings: Settings,
+  warn: (what: string, error?: unknown) => void,
+): () => void {
+  const rules = () => (ctx.lease.get().state?.held ? noticeRules(settings.port.get()) : null);
+  const show = (notice: Notice) => {
+    const text = noticeText(notice, ctx.i18n.t, NAME, ctx.names);
+    if (!toast({ ...text, logo: createElement(Logo) }))
+      warn("no toaster for the notice", text.body);
+  };
+  return followNotices(ctx.engine, { notify: show }, rules, (error) =>
+    warn("a notice was not shown", error),
+  );
+}
+
+/** Tells once on the toaster about each newer version the update check finds. */
+export function toastUpdates(
+  ctx: EditionContext,
+  toast: Loader["toast"],
+): (() => void) | undefined {
+  const updates = ctx.updates;
+  if (!updates) return undefined;
+  let told: string | undefined;
+  return updates.state.subscribe(() => {
+    const { found } = updates.state.get();
+    if (!found || found.version === told) return;
+    told = found.version;
+    toast({
+      title: NAME,
+      body: ctx.i18n.t("notice.update", { version: found.version }),
+      logo: createElement(Logo),
+    });
+  });
+}

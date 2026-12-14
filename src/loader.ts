@@ -1,6 +1,6 @@
 // What the plugin takes from Decky Loader: its UI library, the way to the plugin's backend, the
-// router hook and the file picker, read at run time from the client's global object. Nothing in
-// it is trusted to have a shape: each binding checks what it uses.
+// router hook and the toaster, read at run time from the client's global object.
+// Nothing in it is trusted to have a shape: each binding checks what it uses.
 import { memberOf, methodOf } from "./shape";
 
 /** Calls a backend method with one object of named arguments. */
@@ -11,8 +11,9 @@ export interface Loader {
   readonly library: unknown;
   readonly routerHook: unknown;
   readonly call: Call;
-  /** The loader's file picker, with the arguments it takes. */
-  readonly pick?: (...args: unknown[]) => unknown;
+  /** Shows a toast on the loader's toaster, the one the client's own notifications use; false
+   *  where the loader lends none. */
+  readonly toast: (toast: unknown) => boolean;
 }
 
 const LIBRARY = ["DFL", "deckyFrontendLib"];
@@ -37,14 +38,33 @@ function callOf(api: unknown): Call {
   return () => Promise.reject(new Error("the loader offers no backend call"));
 }
 
+const toasterIn = (lender: unknown) => methodOf(memberOf(lender, "toaster"), "toast");
+
+// The first toaster lent: the entry's object, the connected one, then the library's. The
+// connection is asked for only when the entry's object lends none.
+function toastOf(api: unknown, connection: () => unknown, library: unknown) {
+  const lenders = [() => api, connection, () => library];
+  return (toast: unknown) => {
+    const lender = lenders.find((lent) => toasterIn(lent()));
+    const show = lender && toasterIn(lender());
+    show?.(toast);
+    return show !== undefined;
+  };
+}
+
 /** The loader as the entry finds it: `given` is what the loader called the entry with. */
 export function loaderOf(given: unknown, scope: object): Loader {
   const library = libraryOf(scope);
-  const api = given ?? connected(scope);
+  let connection = given === undefined ? connected(scope) : undefined;
+  const api = given ?? connection;
+  const connectedOnce = () => {
+    connection ??= connected(scope);
+    return connection;
+  };
   return {
     library,
     routerHook: memberOf(api, "routerHook") ?? memberOf(library, "routerHook"),
     call: callOf(api),
-    pick: methodOf(api, "openFilePicker") ?? methodOf(library, "openFilePicker"),
+    toast: toastOf(api, connectedOnce, library),
   };
 }

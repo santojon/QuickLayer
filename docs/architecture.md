@@ -33,7 +33,7 @@ flowchart TB
     end
 
     subgraph loader["Decky Loader"]
-        frontend["Quick Access panel, router,<br/>file picker, UI library"]
+        frontend["Quick Access panel, router,<br/>toaster, UI library"]
         python["Python runtime"]
     end
 
@@ -62,7 +62,13 @@ flowchart TB
 | `LocaleSource` | `src/locale.ts` | the client's language and its changes |
 | `ClientPlaytime` | `src/art.ts` | the client's own total for a game, beside QuickLayer's |
 | `ArtSource` | `src/art.ts` | each card's art, the client's copy of a file first, then the store's |
-| `HistoryFiles` | `src/files.ts` | saving and opening the export file where the user picks |
+| `HistoryFiles` | `src/files.ts` | the user's folders and the export file in them, through the backend; the core draws the picker |
+| notices | `src/notices.ts`, `src/loader.ts` | the core's notices and the update notice on the first toaster lent: the entry's object, the connected one, then the library's; with none, only the log |
+| `TabSectionsPort` | `src/tab-sections.ts` | the places in the client's Performance, Notifications and Quick Settings tabs, from `@open-gaming-tools/steam`'s Quick Access sections, and the sections drawn there |
+| `CardActions` | `src/actions.ts` | what a card does: the statistics, the game's page and its start through the client's own calls (else the page by its path), back to the running game, leaving the game out |
+| `OwnTabPort` | `src/own-tab.ts` | QuickLayer's own tab in the Quick Access strip, from `@open-gaming-tools/steam`, while the panel's switch is on; offered once the client's tabs are found |
+| `UpdatesPort` | `src/updates.ts` | a newer release, through the backend, and the version dismissed on this device |
+| `KeyValue` (device) | `src/storage.ts` | the panel's open sections and the dismissed version, in the backend's `panel` folder |
 | `Clock`, `Scheduler` | the core's `systemClock`, `systemScheduler` | the time and the one timer |
 
 Each binding reads what the loader hands it as a value of unknown shape and
@@ -76,25 +82,34 @@ every account, capture not available.
 ```
 main.py                 the backend's entry: the methods the frontend calls
 backend/
-└── quicklayer_files.py the plugin's files, the export and import, the account's id
+├── quicklayer_files.py the plugin's files, the export and import, the account's id
+└── quicklayer_updates.py the newest release above the installed version
 src/
 ├── index.tsx           the entry the loader calls on each load
 ├── edition.tsx         one load: dispose the copy before, bind the ports, start the engine, teardown
-├── loader.ts           what the plugin takes from the loader: UI library, backend call, router, picker
+├── loader.ts           what the plugin takes from the loader: UI library, backend call, router, toaster
 ├── capture.ts          the capture source over the app lifecycle
 ├── copies.ts           the teardown each copy leaves for the next one
 ├── storage.ts          the key-value port over the backend, with a call limit
 ├── settings.ts         the declared settings over the backend's `settings` folder
 ├── account.ts, battery.ts, locale.ts, art.ts, files.ts
 │                       the other bindings
-├── pages.ts            the statistics page's route
+├── images.ts           the store's images kept on the device, for the cards' art
+├── notices.ts          the core's notices and the update notice as the loader's toasts
+├── tab-sections.ts     the client's tabs as places for the core's sections
+├── actions.ts          what a card does
+├── own-tab.ts          the panel again, in a tab of its own in the Quick Access strip
+├── updates.ts          the update check over the backend and the settings
+├── pages.ts            the statistics page's route, opened through the client's main window
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
-├── ui.ts               the client pieces the UI library draws with
+├── portals.tsx         the cards' roots: the client's own, or a portal from the loader's tree
+├── ui.ts               the client pieces the UI library draws with, from the client first, and
+│                       the focus moved to the main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
 ├── context.ts          what the views are handed
 ├── shape.ts            reads of values whose shape is not known
-├── i18n/               the plugin's own texts, joined with the core's
-└── shims/              React and the JSX runtime, taken from the client
+└── i18n/               the plugin's catalogs joined with the core's
+i18n/                   the plugin's own texts, one file per language
 scripts/                the package and its checks
 simulator/              the panel and the page in a browser, over the core's scenarios
 tests/                  Vitest for the frontend, unittest for the backend and the package
@@ -115,26 +130,29 @@ flushes the history. A loader does not always unload the copy it replaces, so
 each copy also leaves its teardown on the client's global object; the next
 copy runs it before it starts. A reload never leaves two copies recording.
 
-React and the JSX runtime are the client's own: the bundle reads them from the
-client's global object through `src/shims/`, and carries no copy.
+React and the JSX runtime are the client's own: the bundle draws through the
+UI library's `host-react` stand-in, bound at each load to the React and
+React DOM that `@open-gaming-tools/steam` confirms are the client's, and
+carries no copy.
 
 ## The cards beside the menu
 
-The cards are the core's arrangement, drawn in an element of the plugin's own
-in the client's main window, with a root of the client's React DOM. Where the
-Quick Access menu's box lies comes from `@open-gaming-tools/steam`'s places,
-found once the client has made the menu, which may be after the plugin loads,
-and again whenever the client makes it anew. The box's style and class, its
-size and the menu window's visibility tell when the menu opens, closes or
-changes width.
+The cards are the core's arrangement, drawn in an element of the plugin's own in the client's
+main window, with a root of the client's React DOM where it makes them. Where it makes none, the
+cards are a portal into the element, drawn from a component the loader keeps in the client's tree.
+Where the Quick Access menu's box lies comes from the same package's places, which follow the menu
+when the client makes it after the plugin loads or makes it anew. An element the client took out of
+the page with a window made again is drawn anew, and the cards that fail to draw are drawn once
+more before they give up. Each time the cards are taken away, a debug line in the client's console
+says why. The box's style and class, its size and the menu window's visibility tell when the menu
+opens, closes or changes width.
 
-The cards show only while the menu is open and narrow. The stack takes a lane
-of 320 pixels against the menu, below the client's top bar, at most 400 tall;
-the list and the grid take the whole area left of the menu, between the top
-and bottom bars. A wide menu means something holds the room beside it, another
-plugin's column or the friends' chat, so the cards step aside until it narrows
-again. They also stay away while another copy of QuickLayer records play: that
-copy draws its own.
+The cards show only while the menu is open and narrow, in the area left of the menu, between the
+client's top and bottom bars; the stack sits against the menu at the top. Their sizes and colours
+are the core's `--ql-*` tokens, so a theme that sets them reaches the cards. A wide menu means
+something holds the room beside it, another plugin's column or the friends' chat, so the cards step
+aside until it narrows again. They also stay away while another copy of QuickLayer records play:
+that copy draws its own.
 
 ## One capture per client
 
@@ -175,8 +193,16 @@ named arguments and run their file work off the loader's event loop:
 |---|---|
 | `read_value`, `write_value`, `remove_value` | one JSON file per name, `<folder>/<key>.json`, in the plugin's folder |
 | `account_id` | 32 hex characters derived from the Steam ID with this install's secret |
-| `user_folder` | the user's home folder, where the file picker starts |
+| `start_folder` | the folder the file picker starts in, inside the home folder |
+| `list_folder` | one folder's subfolders and files, without hidden ones, for the file picker |
 | `save_text`, `open_text` | the export and the import, only inside the home folder |
+| `latest_release` | the newest release above the installed version, a pre-release only with `beta`, or nothing |
+
+`latest_release` is the backend's only network request: one HTTPS GET to
+GitHub's list of the repository's releases, with a 5 second limit, no
+redirect followed and an answer of at most 1 MiB. The certificate is always
+verified, against the system's bundle as well as Python's own. It downloads
+nothing.
 
 The plugin's folder is the settings folder the loader gives it. Every write
 goes to a temporary file beside the target and is moved into place, so a

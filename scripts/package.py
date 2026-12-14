@@ -24,8 +24,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = ["LICENSE", "NOTICE.md", "README.md", "main.py", "package.json", "plugin.json"]
 ICON = "assets/tab-icon.svg"
 NOTICES = "THIRD_PARTY_NOTICES"
-QA_MARK = b"QA sessions in memory"
-REQUIRED = [*ROOT_FILES, ICON, NOTICES, "dist/index.js", "backend/quicklayer_files.py"]
+QA_MARKS = (b"QA sessions in memory", b"QA settings in memory", b"QA language")
+BUNDLED = "dist/packages.json"
+BACKEND = ["backend/quicklayer_files.py", "backend/quicklayer_updates.py"]
+REQUIRED = [*ROOT_FILES, ICON, NOTICES, "dist/index.js", BUNDLED, *BACKEND]
+# The licences a package the bundle carries, and the plugin itself, may be under.
+LICENSES = {"MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"}
 BINARIES = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 # What must never ship: a credential's shape (a private key, a code host's or the registry's
 # token, a cloud key, a chat token, a session's JWT), personal data (a home folder on the machine
@@ -78,14 +82,16 @@ def beside(target: Path, suffix: str) -> Path:
 
 
 def holds_qa(dist: Path) -> bool:
-    """A build made with QL_QA_SESSIONS keeps its sessions in memory and never ships."""
-    return any(QA_MARK in p.read_bytes() for p in dist.rglob("*.js"))
+    """A build made with one of the QL_QA_ variables keeps things in memory or forced and never
+    ships."""
+    return any(mark in p.read_bytes() for p in dist.rglob("*.js") for mark in QA_MARKS)
 
 
 def build_problem(root: Path) -> str:
     dist = root / "dist"
     problems = {
         "dist/index.js is missing": not (dist / "index.js").is_file(),
+        "dist/packages.json is missing": not (dist / "packages.json").is_file(),
         "dist/ is a development build": any(dist.rglob("*.map")),
         "dist/ is a QA build": holds_qa(dist),
     }
@@ -177,6 +183,27 @@ def file_problems(files: dict[str, bytes]) -> list[str]:
     return errors + [f"{n} is an executable binary" for n in binaries]
 
 
+def bundled_in(files: dict[str, bytes]) -> list[dict]:
+    try:
+        listed = json.loads(files[BUNDLED])
+    except (KeyError, ValueError):
+        return []
+    return listed if isinstance(listed, list) else []
+
+
+def license_problems(files: dict[str, bytes]) -> list[str]:
+    """The plugin and every package its bundle carries are under a licence of the allowed list."""
+    try:
+        own = [{"name": "the plugin", "license": json.loads(files["package.json"]).get("license")}]
+    except (KeyError, ValueError):
+        own = []
+    outside = [p for p in [*own, *bundled_in(files)] if p.get("license") not in LICENSES]
+    return [
+        f"{p['name']} is under {p.get('license') or 'no licence'}, outside the allowed list"
+        for p in outside
+    ]
+
+
 def leak_problems(files: dict[str, bytes]) -> list[str]:
     """Each file that holds a credential's shape or personal data, or that is a key file."""
     leaking = [n for n, data in files.items() if LEAKS.search(data)]
@@ -222,7 +249,17 @@ def composition_problems(root: Path, made: dict, files: dict[str, bytes]) -> lis
     errors += [f"{n} differs from the tree" for n, e in listed.items() if differs(root, e, files)]
     heads = set(files.get(NOTICES, b"").decode("utf-8", "replace").splitlines())
     missing = [p for p in made["packages"] if composition.heading(p) not in heads]
-    return errors + [f"{p['name']} is not in the third-party notices" for p in missing]
+    errors += [f"{p['name']} is not in the third-party notices" for p in missing]
+    return errors + unlisted_problems(made, files)
+
+
+def unlisted_problems(made: dict, files: dict[str, bytes]) -> list[str]:
+    """Each package the bundle carries is one the manifest lists, at the same version."""
+    listed = {(p["name"], p["version"]) for p in made["packages"]}
+    carried = [p for p in bundled_in(files) if (p.get("name"), p.get("version")) not in listed]
+    return [
+        f"{p.get('name')} {p.get('version')} is bundled but not in the manifest" for p in carried
+    ]
 
 
 def against_manifest(root: Path, target: Path, files: dict[str, bytes]) -> list[str]:
@@ -237,8 +274,8 @@ def package_problems(target: Path) -> tuple[dict[str, bytes], list[str]]:
         names = zf.namelist()
         files = contents(zf)
         errors = layout_problems(names) + links_in(zf) + main_problems(zf)
-    errors += file_problems(files) + plugin_problems(files) + leak_problems(files)
-    return files, errors
+    errors += file_problems(files) + plugin_problems(files) + license_problems(files)
+    return files, errors + leak_problems(files)
 
 
 def verify(root: Path, target: Path) -> int:

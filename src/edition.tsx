@@ -7,13 +7,23 @@ import {
   createAppLifecycle,
   createAppStore,
   createClientPlaces,
+  createClientReact,
+  createClientUi,
+  createMainWindow,
+  createQuickAccessSections,
+  createQuickAccessTab,
+  type AppLifecycle,
+  type ClientPlaces,
+  type MainWindow,
 } from "@open-gaming-tools/steam";
+import { bindClientReact } from "@shelveslabs/ui/host-react";
 import {
+  carryNotices,
   createEngine,
   createI18n,
   createStore,
-  type Engine,
   engineSettings,
+  type Engine,
   type KeyValue,
   type LeaseState,
   leasedSource,
@@ -28,30 +38,50 @@ import { registerWhileHeld } from "@shelveslabs/quicklayer-core/deck-shelves";
 import {
   backupSettings,
   createArt,
+  createCardsFocus,
+  createCardsReload,
   createDisplay,
   DEFAULT_SETTINGS,
   displayOptions,
+  nativeTabSections,
+  panelSections,
 } from "@shelveslabs/quicklayer-core/presentation";
-import { isShRoot, type ShSettingsSnapshot } from "@shelveslabs/ui";
-import type { ReactElement } from "react";
+import type { ArtStore } from "@shelveslabs/data/art";
+import { isShRoot, ShProvider, ShSection, type ShSettingsSnapshot } from "@shelveslabs/ui";
+import { libraryCss } from "@shelveslabs/ui/css-text";
+import type { ReactElement, ReactNode } from "react";
+import { cardActions } from "./actions";
 import { accountSource } from "./account";
 import { artSource, clientPlaytime, gameNames } from "./art";
-import { cardsBeside, rootMaker } from "./beside";
+import { cardsBeside } from "./beside";
 import { batterySource } from "./battery";
 import { lifecycleSource } from "./capture";
-import { type EditionContext, NAME } from "./context";
+import { type EditionContext, NAME, PLUGIN_ID } from "./context";
 import { disposeEarlier, forget, keep } from "./copies";
 import { historyFiles } from "./files";
+import { storeImages } from "./images";
 import { CATALOGS } from "./i18n/i18n";
 import type { Call, Loader } from "./loader";
 import { localeSource } from "./locale";
+import { ownTabOver } from "./own-tab";
 import { Cards, Panel, PanelIcon, Statistics } from "./panel";
-import { statsRoute } from "./pages";
-import { QA_SESSIONS, type SampleAccount, sampleHistory } from "./qa";
+import { type CardRoots, cardRoots } from "./portals";
+import { menuCloser, pageOpener, statsRoute } from "./pages";
+import {
+  QA_NATIVE,
+  QA_SESSIONS,
+  qaLocale,
+  qaNative,
+  type SampleAccount,
+  sampleHistory,
+} from "./qa";
 import { panelSettings, type Settings, settingsOver } from "./settings";
+import { toastNotices, toastUpdates } from "./notices";
 import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
-import { libraryUi } from "./ui";
+import { tabSectionsPort } from "./tab-sections";
+import { type Updates, updatesOver } from "./updates";
+import { type EditionUi, editionUi } from "./ui";
 
 /** What the loader takes from the plugin's entry. */
 export interface LoaderPlugin {
@@ -65,7 +95,15 @@ export interface LoaderPlugin {
 // How this edition names itself to another copy that asks for the capture.
 const OWNER = "quicklayer-loader";
 
+// The client's tabs this edition places sections in; the steam package offers each tab's places.
+const NATIVE_AREAS = ["performance", "notifications", "quick-settings"] as const;
+
+// The own tab's name, which gives its key, and its place among the package's tabs: above Deck
+// Shelves', which takes 20.
+const OWN_TAB = { id: "quicklayer", order: 10 } as const;
+
 const warn = (what: string, error?: unknown) => console.warn(NAME, what, error ?? "");
+const tell = (what: string) => console.debug(NAME, what);
 
 // A development build on QA sessions keeps every folder in memory; see qa.ts.
 const folderOf = (call: Call, folder: string): KeyValue =>
@@ -76,21 +114,22 @@ const historyOf = (call: Call, account: SampleAccount) =>
     ? sampleHistory(QA_SESSIONS, account)
     : { kv: backendKeyValue(call, "history"), storage: "persistent" as const };
 
-function engineOver(scope: Window, call: Call, settings: Settings) {
+// The client's main window and app lifecycle, read once for the whole load.
+interface Client {
+  readonly main: MainWindow;
+  readonly lifecycle: AppLifecycle;
+}
+
+function engineOver(scope: Window, call: Call, settings: Settings, lifecycle: AppLifecycle) {
   const lease = createStore<{ readonly state: LeaseState | null }>({ state: null });
   let shared: SharedEngine | null = null;
   const account = accountSource(createAccountStore({ global: scope }), call, (error) =>
     warn("the account", error),
   );
-  const source = leasedSource(
-    lifecycleSource(createAppLifecycle({ global: scope })),
-    sharedLease(scope),
-    OWNER,
-    (state) => {
-      shared?.follow(state);
-      lease.set({ state });
-    },
-  );
+  const source = leasedSource(lifecycleSource(lifecycle), sharedLease(scope), OWNER, (state) => {
+    shared?.follow(state);
+    lease.set({ state });
+  });
   const engine = createEngine({
     ...historyOf(call, account),
     source,
@@ -109,12 +148,25 @@ function engineOver(scope: Window, call: Call, settings: Settings) {
   return { shared, lease };
 }
 
-function contextOf(loader: Loader, scope: Window, settings: Settings, artRevision: () => number) {
+function contextOf(
+  loader: Loader,
+  scope: Window,
+  settings: Settings,
+  ui: EditionUi,
+  images: ArtStore,
+  artRevision: () => number,
+  client: Client,
+) {
   const apps = createAppStore({ global: scope });
   const call = limited(loader.call);
-  const { shared, lease } = engineOver(scope, call, settings);
+  const { main, lifecycle } = client;
+  const { shared, lease } = engineOver(scope, call, settings, lifecycle);
   const engine = shared.engine;
-  const i18n = createI18n({ source: localeSource(scope), catalogs: CATALOGS });
+  const i18n = createI18n({ source: qaLocale(localeSource(scope)), catalogs: CATALOGS });
+  const device = folderOf(call, "panel");
+  const navigation = memberOf(loader.library, "Navigation");
+  const route = statsRoute(loader.routerHook, main, navigation, warn);
+  const cardsReturn: EditionContext["cardsReturn"] = { current: null };
   const ctx: EditionContext = {
     engine,
     i18n,
@@ -124,17 +176,45 @@ function contextOf(loader: Loader, scope: Window, settings: Settings, artRevisio
     display: createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) }),
     art: createArt({
       source: artSource(apps, createAppDetailsStore({ global: scope }), artRevision),
+      images,
       onError: warn,
     }),
+    reload: createCardsReload(),
     lease,
     handOver: () => shared.handOver(),
-    ui: libraryUi(loader.library),
-    files: __QL_QA__ ? undefined : historyFiles(loader.pick, call, (key) => i18n.t(key)),
-    route: statsRoute(loader.routerHook, memberOf(loader.library, "Navigation"), warn),
+    ui: ui.port,
+    readUi: ui.read,
+    files: __QL_QA__ ? undefined : historyFiles(call, (key) => i18n.t(key)),
+    route,
     clientPlaytime: clientPlaytime(apps),
     names: gameNames(apps),
+    nativeAreas: NATIVE_AREAS,
+    sections: panelSections(device, (error) => warn("the panel's sections", error)),
+    cardsFocus: createCardsFocus(),
+    movesFocus: () => main.report().focus,
+    cardsReturn,
+    actions: cardActions({
+      engine,
+      settings: settings.port,
+      openApp: (appId) => main.openApp(appId),
+      launch: (appId) => lifecycle.launch(appId),
+      openPage: pageOpener(main, navigation, warn),
+      closeSideMenus: menuCloser(main, navigation, warn),
+      openStats: (game) => route?.open(game),
+      onLeave: () => cardsReturn.current?.(),
+      warn,
+    }),
+    updates: __QL_QA__
+      ? undefined
+      : updatesOver(call, settings.port, device, (error) => warn("the update check", error)),
   };
   return ctx;
+}
+
+// The store's images that failed while the device was offline are asked for again once it is back.
+function whenOnline(scope: Window, run: () => void): () => void {
+  scope.addEventListener("online", run);
+  return () => scope.removeEventListener("online", run);
 }
 
 function followSettings(ctx: EditionContext, values: ShSettingsSnapshot): void {
@@ -142,47 +222,143 @@ function followSettings(ctx: EditionContext, values: ShSettingsSnapshot): void {
   ctx.display.updateDeclared(displayOptions(values));
 }
 
-function cardsOf(ctx: EditionContext, loader: Loader, scope: Window, drawn: () => void) {
+// A section's title, as the client's tabs draw their own above their rows.
+function Titled(props: { ui: EditionContext["ui"]; label: string; children: ReactNode }) {
+  return (
+    <ShProvider pluginId={PLUGIN_ID} ui={props.ui} surface="qam" css={libraryCss}>
+      <ShSection title={props.label}>{props.children}</ShSection>
+    </ShProvider>
+  );
+}
+
+// The sections in the client's own tabs, drawn through the same roots as the cards.
+function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, react: unknown) {
+  const sections = createQuickAccessSections({ places, react, root: roots.rootIn });
+  const frame = (label: string, body: unknown) => (
+    <Titled ui={ctx.ui} label={label}>
+      {body as ReactNode}
+    </Titled>
+  );
+  const tabs = nativeTabSections({
+    port: tabSectionsPort(sections, NATIVE_AREAS, frame),
+    settings: ctx.settings.port,
+    engine: ctx.engine,
+    lease: ctx.lease,
+    i18n: ctx.i18n,
+    name: NAME,
+    pluginId: PLUGIN_ID,
+    ui: ctx.ui,
+    css: libraryCss,
+    names: ctx.names,
+    openStats: ctx.route && (() => ctx.route?.open()),
+    onError: (where, error) => warn(`the ${where} section`, error),
+  });
+  return {
+    tabs,
+    stop() {
+      tabs.stop();
+      sections.stop();
+    },
+  };
+}
+
+function cardsOf(
+  ctx: EditionContext,
+  main: MainWindow,
+  places: ClientPlaces,
+  roots: CardRoots,
+  drawn: () => void,
+) {
   return cardsBeside({
-    places: createClientPlaces({ pluginRoot: isShRoot }),
-    rootIn: rootMaker(scope, loader.library),
+    places,
+    rootIn: roots.rootIn,
     display: ctx.display,
     lease: ctx.lease,
     cards: () => {
       drawn();
-      return <Cards ctx={ctx} />;
+      return <Cards ctx={ctx} onError={(error) => warn("the cards failed to draw", error)} />;
     },
+    mainView: () => main.view(),
     warn,
+    tell,
   });
 }
 
-async function start(engine: Engine, settings: Settings): Promise<void> {
+// The notices once on among the native integrations stay on, and the update check starts from the
+// user's own switches.
+async function start(engine: Engine, settings: Settings, updates?: Updates): Promise<() => void> {
   await settings.load();
+  carryNotices(settings.port);
+  if (QA_NATIVE) qaNative(settings.port);
   engine.updateSettings(engineSettings(settings.port.get()));
+  const stop = updates?.follow() ?? (() => undefined);
   await engine.start();
+  return stop;
 }
 
-/** Starts the plugin; `scope` is the client's global object. */
-export function startEdition(loader: Loader, scope: Window): LoaderPlugin {
+/** Starts the plugin; `scope` is the client's global object and `react` the client's React. */
+export function startEdition(loader: Loader, scope: Window, react: unknown): LoaderPlugin {
   disposeEarlier(scope, warn);
-  const settings = settingsOver(folderOf(limited(loader.call), "settings"), (error) =>
-    warn("the settings", error),
-  );
+  const kept = QA_NATIVE ? memoryKeyValue() : folderOf(limited(loader.call), "settings");
+  const settings = settingsOver(kept, (error) => warn("the settings", error));
   // The cards load the user's own images again each time they are drawn anew.
   let artRevision = Date.now();
-  const ctx = contextOf(loader, scope, settings, () => artRevision);
+  const client: Client = {
+    main: createMainWindow({ global: scope }),
+    lifecycle: createAppLifecycle({ global: scope }),
+  };
+  const ui = editionUi(
+    createClientUi({ react, pluginRoot: isShRoot }),
+    loader.library,
+    warn,
+    (element) => client.main.focusOn(element).ok,
+  );
+  ui.read();
+  const images = storeImages();
+  const clientReact = createClientReact({ global: scope });
+  const roots = cardRoots(loader.routerHook, () => bindClientReact(clientReact), warn);
+  const places = createClientPlaces({ pluginRoot: isShRoot });
+  const plain = contextOf(loader, scope, settings, ui, images, () => artRevision, client);
+  const sections = tabsOf(plain, places, roots, react);
+  const ownTab = ownTabOver({
+    tab: createQuickAccessTab({ places, ...OWN_TAB }),
+    places,
+    settings: settings.port,
+    content: () => ({
+      icon: <PanelIcon updates={ctx.updates} />,
+      label: NAME,
+      title: NAME,
+      panel: <Panel ctx={ctx} />,
+    }),
+    tell,
+  });
+  const ctx: EditionContext = { ...plain, tabs: sections.tabs, ownTab };
+  let updating: () => void = () => undefined;
   const stops = [
+    ui.stop,
     settings.port.subscribe((values) => followSettings(ctx, values)),
     ctx.route?.register(() => <Statistics ctx={ctx} />),
     registerWhileHeld(ctx.engine, ctx.lease, (error) => warn("Deck Shelves", error)),
-    cardsOf(ctx, loader, scope, () => {
+    toastNotices(ctx, loader.toast, settings, warn),
+    toastUpdates(ctx, loader.toast),
+    cardsOf(ctx, client.main, places, roots, () => {
       artRevision = Date.now();
     }),
+    sections.stop,
+    ownTab.follow(),
+    roots.stop,
+    whenOnline(scope, () => ctx.art.online()),
+    () => updating(),
     () => ctx.art.dispose(),
     () => ctx.display.dispose(),
     () => ctx.i18n.dispose(),
   ];
-  start(ctx.engine, settings).catch((error) => warn("the engine did not start", error));
+  start(ctx.engine, settings, ctx.updates)
+    .then((stop) => {
+      if (disposed) stop();
+      else updating = stop;
+    })
+    .catch((error) => warn("the engine did not start", error));
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -197,7 +373,7 @@ export function startEdition(loader: Loader, scope: Window): LoaderPlugin {
     name: NAME,
     titleView: <div>{NAME}</div>,
     content: <Panel ctx={ctx} />,
-    icon: <PanelIcon />,
+    icon: <PanelIcon updates={ctx.updates} />,
     onDismount: dispose,
   };
 }

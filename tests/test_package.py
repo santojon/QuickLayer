@@ -27,8 +27,8 @@ def plant(root: Path, name: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def plant_package(root: Path, name: str, version: str, notices: str = "") -> None:
-    folder = f"node_modules/{name}"
+def plant_package(root: Path, name: str, version: str, notices: str = "", under: str = "") -> None:
+    folder = f"{under}node_modules/{name}"
     about = {"name": name, "version": version, "license": "MIT"}
     plant(root, f"{folder}/package.json", json.dumps(about))
     plant(root, f"{folder}/LICENSE", f"MIT License for {name}\n")
@@ -38,7 +38,7 @@ def plant_package(root: Path, name: str, version: str, notices: str = "") -> Non
 
 def plant_tree(root: Path) -> None:
     """A plugin tree with the repository's backend and manifest, and a built bundle."""
-    for name in ["main.py", "plugin.json", "backend/quicklayer_files.py", package.ICON]:
+    for name in ["main.py", "plugin.json", *package.BACKEND, package.ICON]:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, root / name)
     deps = {"@acme/drawn": "^2.0.0", "@acme/read": "link:../read"}
@@ -51,6 +51,10 @@ def plant_tree(root: Path) -> None:
     plant(root, "backend/__pycache__/quicklayer_files.pyc", "cache")
     plant_package(root, "@acme/drawn", "2.0.0", "Icons: drawn after a set of icons.\n")
     plant_package(root, "@acme/read", "0.1.0")
+    plant_package(root, "@acme/carried", "3.0.0", under="node_modules/@acme/read/")
+    carried = [("@acme/carried", "3.0.0"), ("@acme/drawn", "2.0.0"), ("@acme/read", "0.1.0")]
+    listed = [{"name": n, "version": v, "license": "MIT"} for n, v in carried]
+    plant(root, "dist/packages.json", json.dumps(listed))
 
 
 def quietly(run, *args):
@@ -104,6 +108,13 @@ class PackageTest(unittest.TestCase):
         self.assertIn("@acme/read 0.1.0 (MIT)", notices)
         self.assertIn("Icons: drawn after a set of icons.", notices)
 
+    def test_credits_a_package_the_bundle_carries_through_another(self):
+        self.make()
+        with zipfile.ZipFile(self.zip) as zf:
+            notices = zf.read("quicklayer/THIRD_PARTY_NOTICES").decode().splitlines()
+        self.assertIn("@acme/carried 3.0.0 (MIT)", notices)
+        self.assertIn("MIT License for @acme/carried", notices)
+
     def test_writes_where_each_file_comes_from_and_the_sums(self):
         self.make()
         made = composition.read_json(package.beside(self.zip, ".manifest.json"))
@@ -112,7 +123,9 @@ class PackageTest(unittest.TestCase):
         self.assertTrue(files["dist/index.js"]["built"])
         self.assertTrue(files["THIRD_PARTY_NOTICES"]["built"])
         integrity = {p["name"]: p["integrity"] for p in made["packages"]}
-        self.assertEqual(integrity, {"@acme/drawn": "sha512-AAAA", "@acme/read": None})
+        self.assertEqual(
+            integrity, {"@acme/carried": None, "@acme/drawn": "sha512-AAAA", "@acme/read": None}
+        )
         sums = package.beside(self.zip, ".sha256").read_text().splitlines()
         self.assertEqual(sums[0], f"{made['sha256']}  quicklayer-v1.2.3.zip")
         self.assertEqual(len(sums), 3)
@@ -121,8 +134,15 @@ class PackageTest(unittest.TestCase):
         self.make()
         bom = composition.read_json(package.beside(self.zip, ".cdx.json"))
         refs = [c["purl"] for c in bom["components"]]
-        self.assertEqual(refs, ["pkg:npm/%40acme/drawn@2.0.0", "pkg:npm/%40acme/read@0.1.0"])
-        self.assertEqual(bom["components"][0]["hashes"][0]["content"], "000000")
+        self.assertEqual(
+            refs,
+            [
+                "pkg:npm/%40acme/carried@3.0.0",
+                "pkg:npm/%40acme/drawn@2.0.0",
+                "pkg:npm/%40acme/read@0.1.0",
+            ],
+        )
+        self.assertEqual(bom["components"][1]["hashes"][0]["content"], "000000")
         self.assertEqual(bom["metadata"]["component"]["version"], "1.2.3")
 
     def test_refuses_to_pack_without_a_production_build(self):
@@ -131,9 +151,31 @@ class PackageTest(unittest.TestCase):
         (self.root / "dist" / "index.js").unlink()
         self.assertEqual(package.build_problem(self.root), "dist/index.js is missing")
 
-    def test_refuses_to_pack_a_build_with_sessions_in_memory(self):
-        (self.root / "dist" / "index.js").write_text('warn("QA sessions in memory");\n')
-        self.assertEqual(package.build_problem(self.root), "dist/ is a QA build")
+    def test_refuses_to_pack_without_the_list_of_bundled_packages(self):
+        (self.root / "dist" / "packages.json").unlink()
+        self.assertEqual(package.build_problem(self.root), "dist/packages.json is missing")
+
+    def test_refuses_a_licence_outside_the_allowed_list(self):
+        self.make()
+        listed = [{"name": "@acme/copyleft", "version": "1.0.0", "license": "GPL-3.0-only"}]
+        self.repack("dist/packages.json", json.dumps(listed).encode())
+        _, problems = package.package_problems(self.zip)
+        self.assertIn("@acme/copyleft is under GPL-3.0-only, outside the allowed list", problems)
+        self.assertEqual(package.license_problems({"package.json": b"{}"})[0][:10], "the plugin")
+
+    def test_refuses_a_bundled_package_the_manifest_does_not_list(self):
+        self.make()
+        listed = json.loads((self.root / "dist" / "packages.json").read_text())
+        extra = {"name": "@acme/hidden", "version": "1.0.0", "license": "MIT"}
+        self.repack("dist/packages.json", json.dumps([*listed, extra]).encode())
+        files, _ = package.package_problems(self.zip)
+        problems = package.against_manifest(self.root, self.zip, files)
+        self.assertIn("@acme/hidden 1.0.0 is bundled but not in the manifest", problems)
+
+    def test_refuses_to_pack_a_qa_build(self):
+        for mark in ["QA sessions in memory", "QA settings in memory", "QA language"]:
+            (self.root / "dist" / "index.js").write_text(f'warn("{mark}");\n')
+            self.assertEqual(package.build_problem(self.root), "dist/ is a QA build", mark)
 
     def test_refuses_a_file_changed_after_packing(self):
         self.make()

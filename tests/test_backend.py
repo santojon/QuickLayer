@@ -6,12 +6,14 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 import quicklayer_files as files  # noqa: E402
+import quicklayer_updates as updates  # noqa: E402
 
 
 class ValuesTest(unittest.TestCase):
@@ -56,6 +58,76 @@ class ValuesTest(unittest.TestCase):
             self.values.account_id("12345")
 
 
+def release(tag, **more):
+    return {"tag_name": tag, "draft": False, "prerelease": False, "body": "Notes", **more}
+
+
+class UpdatesTest(unittest.TestCase):
+    def test_ranks_versions_as_semver_does(self):
+        self.assertLess(updates.rank("1.2.0-beta.2"), updates.rank("1.2.0"))
+        self.assertLess(updates.rank("1.2.0-beta.2"), updates.rank("1.2.0-beta.10"))
+        self.assertLess(updates.rank("v1.9.9"), updates.rank("1.10.0"))
+        self.assertIsNone(updates.rank("latest"))
+        self.assertIsNone(updates.rank(None))
+
+    def test_offers_pre_releases_only_on_the_beta_channel(self):
+        releases = [release("v1.1.0"), release("v1.2.0-beta.1", prerelease=True)]
+        self.assertEqual(updates.newest(releases, False)["tag_name"], "v1.1.0")
+        self.assertEqual(updates.newest(releases, True)["tag_name"], "v1.2.0-beta.1")
+
+    def test_leaves_out_drafts_and_tags_that_are_not_versions(self):
+        releases = [release("v2.0.0", draft=True), release("nightly"), "junk"]
+        self.assertIsNone(updates.newest(releases, True))
+        self.assertIsNone(updates.newest({"message": "rate limited"}, True))
+
+    def test_answers_only_a_version_newer_than_the_installed_one(self):
+        self.assertEqual(
+            updates.found(release("v1.2.0"), "1.1.0"),
+            {
+                "version": "1.2.0",
+                "notes": "Notes",
+                "page": "https://github.com/santojon/QuickLayer/releases/tag/v1.2.0",
+            },
+        )
+        self.assertIsNone(updates.found(release("v1.1.0"), "1.1.0"))
+        self.assertIsNone(updates.found(release("v1.2.0"), ""))
+
+    def test_reads_the_installed_version_beside_the_backend(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(updates.installed(Path(folder)), "")
+            (Path(folder) / "package.json").write_text('{"version": "0.3.0"}')
+            self.assertEqual(updates.installed(Path(folder)), "0.3.0")
+
+    def test_keeps_verifying_without_a_system_bundle(self):
+        for bundles in [(), ("/nowhere/ca.crt",), (__file__,)]:
+            context = updates.tls_context(bundles)
+            self.assertEqual(context.verify_mode, updates.ssl.CERT_REQUIRED, bundles)
+            self.assertTrue(context.check_hostname, bundles)
+
+    def test_asks_through_the_verified_context(self):
+        handlers = []
+        real = updates.urllib.request.build_opener
+
+        def opener(*given):
+            handlers.extend(given)
+            raise OSError("offline")
+
+        with unittest.mock.patch.object(updates.urllib.request, "build_opener", opener):
+            with self.assertRaises(OSError):
+                updates.ask()
+        https = [h for h in handlers if isinstance(h, updates.urllib.request.HTTPSHandler)]
+        self.assertEqual(https[0]._context.verify_mode, updates.ssl.CERT_REQUIRED)
+        self.assertIs(real, updates.urllib.request.build_opener)
+
+    def test_asks_the_releases_once_per_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "package.json").write_text('{"version": "0.3.0"}')
+            answer = [release("v0.4.0")]
+            with unittest.mock.patch.object(updates, "ask", return_value=answer) as ask:
+                self.assertEqual(updates.latest(Path(folder), False)["version"], "0.4.0")
+            ask.assert_called_once_with()
+
+
 class HomeFilesTest(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory()
@@ -87,6 +159,37 @@ class HomeFilesTest(unittest.TestCase):
         for name in ["../x.json", "x.txt", ".hidden.json", "a/b.json", "x.slvault.zip"]:
             with self.assertRaises(ValueError, msg=name):
                 files.save_text(self.root, self.root, name, "{}")
+
+    def test_starts_in_the_folder_asked_for_while_it_is_there(self):
+        root = str(Path(self.root).resolve())
+        self.assertEqual(files.start_folder(self.root, "~/Downloads"), root)
+        Path(self.root, "Downloads").mkdir()
+        self.assertEqual(files.start_folder(self.root, "~/Downloads"), f"{root}/Downloads")
+        self.assertEqual(files.start_folder(self.root, "~"), root)
+        self.assertEqual(files.start_folder(self.root, "/"), root)
+
+    def test_lists_folders_then_files_without_the_hidden_ones(self):
+        for name in ["b.json", "A.slvault", ".secret"]:
+            Path(self.root, name).write_text("{}")
+        Path(self.root, "Zeta").mkdir()
+        listed = files.list_folder(self.root, self.root)
+        self.assertEqual([e["name"] for e in listed["entries"]], ["Zeta", "A.slvault", "b.json"])
+        self.assertEqual([e["folder"] for e in listed["entries"]], [True, False, False])
+        self.assertIsNone(listed["parent"])
+        self.assertFalse(listed["truncated"])
+        inner = files.list_folder(self.root, str(Path(self.root, "Zeta")))
+        self.assertEqual(inner["parent"], str(Path(self.root).resolve()))
+
+    def test_lists_no_folder_outside_the_home_folder(self):
+        with self.assertRaises(PermissionError):
+            files.list_folder(self.root, str(Path(self.root).parent))
+
+    def test_cuts_a_long_folder_and_says_so(self):
+        for at in range(files.MAX_ENTRIES + 1):
+            Path(self.root, f"{at:04}.json").write_text("")
+        listed = files.list_folder(self.root, self.root)
+        self.assertEqual(len(listed["entries"]), files.MAX_ENTRIES)
+        self.assertTrue(listed["truncated"])
 
     def test_refuses_a_file_larger_than_any_history(self):
         big = Path(self.root, "big.json")
@@ -120,8 +223,10 @@ class PluginTest(unittest.TestCase):
         stored = Path(self.folder.name, "settings", "values.json").read_text()
         self.assertEqual(json.loads(stored), {"a": 1})
 
-    def test_answers_the_home_folder(self):
-        self.assertEqual(asyncio.run(self.plugin.user_folder()), str(Path.home()))
+    def test_starts_the_picker_at_home_for_a_folder_not_there(self):
+        missing = "~/no-such-folder-here"
+        home = str(Path.home().resolve())
+        self.assertEqual(asyncio.run(self.plugin.start_folder({"path": missing})), home)
 
 
 if __name__ == "__main__":

@@ -28,14 +28,18 @@ def read_json(path: Path) -> dict:
 
 
 def package_dir(root: Path, name: str) -> Path:
-    return (root / "node_modules" / name).resolve()
+    """Where a bundled package is installed: beside the plugin's own dependencies, or, for one the
+    bundle carries through another package, beside that package's."""
+    direct = read_json(root / "package.json").get("dependencies", {})
+    holders = [root, *((root / "node_modules" / d).resolve() for d in sorted(direct))]
+    found = (h / "node_modules" / name for h in holders)
+    return next((f.resolve() for f in found if (f / "package.json").is_file()), root / name)
 
 
 def bundled(root: Path) -> list[dict]:
-    """The installed package.json of each runtime dependency: the bundle carries all of them, and
-    nothing else, since React is the client's."""
-    names = sorted(read_json(root / "package.json").get("dependencies", {}))
-    return [read_json(package_dir(root, name) / "package.json") for name in names]
+    """The packages the build found in the bundle, by name, version and licence; React is not
+    among them, since it is the client's."""
+    return read_json(root / "dist" / "packages.json")
 
 
 def integrities(lockfile: str) -> dict[str, str]:

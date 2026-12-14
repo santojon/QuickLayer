@@ -10,9 +10,12 @@ import {
 } from "@shelveslabs/quicklayer-core";
 import {
   createArt,
+  createCardsFocus,
+  createCardsReload,
   createDisplay,
   DEFAULT_SETTINGS,
   displayOptions,
+  panelSections,
   type HistoryFiles,
 } from "@shelveslabs/quicklayer-core/presentation";
 import {
@@ -48,7 +51,12 @@ export interface Simulation {
 }
 
 function pageRoute(page: (open: boolean) => void): StatsRoute {
-  return { register: () => () => {}, open: () => page(true), back: () => page(false) };
+  return {
+    register: () => () => {},
+    open: () => page(true),
+    takeGame: () => undefined,
+    back: () => page(false),
+  };
 }
 
 export function simulate(options: SimulationOptions): Simulation {
@@ -71,13 +79,20 @@ export function simulate(options: SimulationOptions): Simulation {
     settings: panelSettings(settings, (id, reason) => options.warn(`${id} refused`, reason)),
     display: createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) }),
     art: createArt({ source: null }),
+    reload: createCardsReload(),
     lease: createStore({ state: { held: true } }),
     handOver: () => undefined,
     ui: {},
+    readUi: () => undefined,
     files: options.files,
     route: pageRoute(options.page),
     clientPlaytime: async () => undefined,
     names: () => undefined,
+    nativeAreas: [],
+    sections: panelSections(),
+    cardsFocus: createCardsFocus(),
+    movesFocus: () => false,
+    cardsReturn: { current: null },
   };
   const off = settings.port.subscribe((values) => {
     engine.updateSettings(engineSettings(values));

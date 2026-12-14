@@ -5,16 +5,16 @@ import type { ClientPlaces, QuickAccessBox, QuickAccessMeasure } from "@open-gam
 import type { LeaseState, Store } from "@shelveslabs/quicklayer-core";
 import type { CardMode, Display } from "@shelveslabs/quicklayer-core/presentation";
 import type { ReactElement } from "react";
-import { memberOf, methodOf, tried } from "./shape";
+import { tried } from "./shape";
 
-// The client's bars above and below the area, the gap kept from them and from the menu, and the
-// stack's lane with its block's largest height.
-const AREA = { header: 40, footer: 42, gap: 16, lane: 320, block: 400 } as const;
+// The client's bars above and below the area, and the gap kept from them and from the menu. The
+// cards' own sizes are the core's tokens, which a theme may change.
+const AREA = { header: 40, footer: 42, gap: 16 } as const;
 // The menu slides between its widths, and its box is final only after the slide.
 const SETTLE_MS = [120, 450];
-// A client still starting may not have made the menu when the plugin loads.
-const READ_MS = [2_000, 10_000, 30_000];
-const DOMS = ["SP_REACTDOM", "ReactDOM"];
+// A client still starting may not have made the menu yet, and a menu mounted again may come after
+// the box it leaves behind.
+const LOST_MS = [2_000, 10_000, 30_000];
 
 export const MARK = "data-quicklayer-cards";
 
@@ -37,12 +37,11 @@ interface Size {
   readonly height: number;
 }
 
-// The stack is a block of the lane against the menu, at the top.
+// The stack sits against the menu, at the top, as wide as the core draws it.
 function stackBox(edge: number, bottom: number): Box {
   const top = AREA.header + AREA.gap;
-  const height = Math.min(AREA.block, bottom - AREA.gap - top);
-  const left = Math.max(0, edge - AREA.gap - AREA.lane);
-  return { left, top, width: AREA.lane, height: Math.max(0, height) };
+  const width = Math.max(0, edge - AREA.gap);
+  return { left: 0, top, width, height: Math.max(0, bottom - AREA.gap - top) };
 }
 
 // The list and the grid center themselves in the whole area.
@@ -70,48 +69,17 @@ export interface Root {
 
 export type MakeRoot = (host: Element) => Root | undefined;
 
-// The client's React DOM carries the call itself on some builds; on the others the loader's
-// library finds the module that does.
-function createRootIn(scope: object, library: unknown) {
-  const holders = DOMS.flatMap((name) => [
-    memberOf(scope, name),
-    memberOf(memberOf(scope, name), "default"),
-  ]);
-  const own = holders.map((holder) => methodOf(holder, "createRoot")).find((call) => call);
-  if (own) return own;
-  const isIt = (_: unknown, name: unknown) => name === "createRoot";
-  return methodOf(
-    tried(() => methodOf(library, "findModuleByExport")?.(isIt)),
-    "createRoot",
-  );
-}
-
-const isRoot = (value: unknown): value is Root =>
-  methodOf(value, "render") !== undefined && methodOf(value, "unmount") !== undefined;
-
-type CreateRoot = (host: Element) => unknown;
-
-function rootFrom(create: CreateRoot | null, host: Element): Root | undefined {
-  const root = tried(() => create?.(host));
-  return isRoot(root) ? root : undefined;
-}
-
-/** Makes roots with the client's React DOM; the call is looked for once, at the first root. */
-export function rootMaker(scope: object, library: unknown): MakeRoot {
-  let create: CreateRoot | null | undefined;
-  return (host) => {
-    if (create === undefined) create = createRootIn(scope, library) ?? null;
-    return rootFrom(create, host);
-  };
-}
-
 export interface BesideDeps {
   readonly places: ClientPlaces;
   readonly rootIn: MakeRoot;
   readonly display: Pick<Display, "state">;
   readonly lease: Store<{ readonly state: LeaseState | null }>;
   readonly cards: () => ReactElement;
+  /** The client's main window, whose focus and showing ask for the places again. */
+  readonly mainView: () => Window | undefined;
   readonly warn: (what: string, error?: unknown) => void;
+  /** Says why the cards were shown or taken away. */
+  readonly tell: (what: string) => void;
 }
 
 // Another copy records play, the hub's edition for one: its cards show, not these.
@@ -150,12 +118,11 @@ function follow(box: Element, panel: Document | null, changed: () => void): () =
   };
 }
 
-// An element of the plugin's own over the main window; the cards take no input.
+// An element of the plugin's own over the main window; each card is a stop the panel's row leads
+// to.
 function layerIn(page: Document): HTMLElement {
   const host = page.createElement("div");
   host.setAttribute(MARK, "");
-  host.setAttribute("aria-hidden", "true");
-  host.setAttribute("inert", "");
   Object.assign(host.style, LAYER);
   page.body.append(host);
   return host;
@@ -184,14 +151,32 @@ interface Wanted {
   readonly at: Box;
 }
 
+const inPage = (shown: Shown, page: Document) =>
+  shown.host.isConnected && shown.host.ownerDocument === page;
+
+// The main window gains or loses focus as the menu opens and closes over it, and shows again
+// after the client wakes.
+function wakesOf(view: Window, wake: () => void): () => void {
+  const page = view.document;
+  view.addEventListener("focus", wake);
+  view.addEventListener("blur", wake);
+  page.addEventListener("visibilitychange", wake);
+  return () => {
+    view.removeEventListener("focus", wake);
+    view.removeEventListener("blur", wake);
+    page.removeEventListener("visibilitychange", wake);
+  };
+}
+
 /** Draws the cards beside the menu while it is open and narrow; the answer takes them away. */
 export function cardsBeside(deps: BesideDeps): () => void {
   let followed: { readonly box: Element; readonly stop: () => void } | undefined;
+  let woken: { readonly view: Window; readonly stop: () => void } | undefined;
   let shown: Shown | undefined;
   let stopped = false;
   let told = false;
-  // Once per box left behind: a read that finds no new one does not ask again.
-  let readAgain = false;
+  // Whether the menu's box is missing: at the start, and until the client makes the menu anew.
+  let lost = true;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let settles: ReturnType<typeof setTimeout>[] = [];
 
@@ -215,14 +200,17 @@ export function cardsBeside(deps: BesideDeps): () => void {
     const root = deps.rootIn(host);
     if (!root) return refused(host);
     root.render(deps.cards());
+    deps.tell("the cards are shown");
     return { host, root, at: "" };
   }
 
-  function hide() {
+  function hide(why: string) {
     const was = shown;
+    if (!was) return;
     shown = undefined;
-    if (was) tried(() => was.root.unmount());
-    was?.host.remove();
+    tried(() => was.root.unmount());
+    was.host.remove();
+    deps.tell(`the cards are taken away: ${why}`);
   }
 
   const followAt = (box: Element, quick: QuickAccessBox | null) => ({
@@ -236,6 +224,13 @@ export function cardsBeside(deps: BesideDeps): () => void {
     followed = box ? followAt(box, quick) : undefined;
   }
 
+  function rewake() {
+    const view = deps.mainView();
+    if (view === woken?.view) return;
+    woken?.stop();
+    woken = view ? { view, stop: wakesOf(view, () => lost && read()) } : undefined;
+  }
+
   const showing = () =>
     deps.display.state.get().options.showCards && !heldElsewhere(deps.lease.get().state);
 
@@ -245,31 +240,45 @@ export function cardsBeside(deps: BesideDeps): () => void {
     return at && { page: box.ownerDocument, at };
   }
 
-  // The client can mount the menu's root again, which leaves the box read before behind: the
-  // places are read again.
+  function missing() {
+    if (lost) return;
+    lost = true;
+    deps.tell("the menu's box is missing");
+    readSoon();
+  }
+
+  // The client can mount the menu's root again, which leaves the box found before behind, or take
+  // the root away.
   function boxOf(quick: QuickAccessBox | null): Element | null {
     const box = quick?.element() ?? null;
-    if (quick && !box && !readAgain) read();
-    readAgain = quick !== null && !box;
+    if (box) lost = false;
+    else missing();
     return box;
   }
 
-  function wanted(): Wanted | undefined {
+  function wantedOver(box: Element, quick: QuickAccessBox): Wanted | string {
+    if (!showing()) return "the cards are off here";
+    return wantedAt(box, quick) ?? "the menu is closed or wide";
+  }
+
+  function wanted(): Wanted | string {
     const quick = deps.places.quickAccess;
     const box = boxOf(quick);
     refollow(box, quick);
-    return box && quick && showing() ? wantedAt(box, quick) : undefined;
+    return box && quick ? wantedOver(box, quick) : "no menu box";
   }
 
   function show(want: Wanted) {
+    if (shown && !inPage(shown, want.page)) hide("the window was made again");
     shown ??= mount(want.page);
     if (shown) place(shown, want.at);
   }
 
   function draw() {
-    const want = stopped ? undefined : wanted();
-    if (want) show(want);
-    else hide();
+    rewake();
+    const want = stopped ? "stopped" : wanted();
+    if (typeof want === "string") hide(want);
+    else show(want);
   }
 
   function forget(timer: ReturnType<typeof setTimeout>) {
@@ -287,8 +296,12 @@ export function cardsBeside(deps: BesideDeps): () => void {
     void deps.places.read().then(draw);
   }
 
-  read();
-  for (const ms of READ_MS) later(ms, () => deps.places.quickAccess ?? read());
+  function readSoon() {
+    read();
+    for (const ms of LOST_MS) later(ms, () => lost && read());
+  }
+
+  readSoon();
   const stops = [
     deps.display.state.subscribe(draw),
     deps.lease.subscribe(draw),
@@ -300,6 +313,8 @@ export function cardsBeside(deps: BesideDeps): () => void {
     timers.forEach(forget);
     followed?.stop();
     followed = undefined;
-    hide();
+    woken?.stop();
+    woken = undefined;
+    hide("stopped");
   };
 }

@@ -66,8 +66,9 @@ The simulator draws the panel and the statistics page in a browser, over one of
 the core's scripted scenarios, with no loader and no Steam client: the history
 lives in memory and the scenario's clock moves a minute every second. The
 address picks the scenario, the speed and the language, as in
-`http://localhost:5173/?scenario=busy-month&speed=10&lang=pt-BR`. Export saves a
-download and import opens the browser's file picker. It reads the core's built
+`http://localhost:5173/?scenario=busy-month&speed=10&lang=pt-BR`. The picker
+shows a home folder in memory: export keeps the file there and also saves a
+download, and import opens what this window saved. It reads the core's built
 files, so build the core first when working on both.
 
 ## Code rules
@@ -75,7 +76,7 @@ files, so build the core first when working on both.
 - Biome formats and lints the TypeScript; every function stays at a cognitive
   complexity of 5 or less, with no explicit `any` and no import cycle.
 - Ruff checks the Python with the same limit (`C901`, at most 5).
-- Only `src/index.tsx` and the shims name the client's global object; the
+- Only `src/index.tsx` names the client's global object; the
   rest of `src/` is handed it, and Biome refuses `window` and `globalThis`
   there.
 - Sessions, history, statistics and the shared views belong to the core. A
@@ -99,8 +100,20 @@ with the scenario's earlier sessions in place, and capture goes on over the
 real client; nothing reaches the backend's files, and import and export are
 off. Every other earlier run is played on a second account of the device, so
 the statistics show something different for this account and for every
-account. A production build ignores the variable, and the package refuses a build
-made with it. Build normally before packing.
+account.
+
+Two more variables serve screenshots, alone or with the sessions:
+
+```bash
+QL_QA_NATIVE_SECTIONS=1 QL_QA_LOCALE=en-US pnpm exec vite build --mode development
+```
+
+`QL_QA_NATIVE_SECTIONS` keeps the settings in memory with the sections in the
+client's Performance, Notifications and Quick Settings tabs turned on and
+accepted; `QL_QA_LOCALE` draws the plugin in that language whatever the
+client's, writing nothing. A production build ignores the three variables, and
+the package refuses a build made with any of them. Build normally before
+packing.
 
 ## CI and releases
 

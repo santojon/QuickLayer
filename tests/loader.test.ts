@@ -24,19 +24,36 @@ describe("the loader", () => {
     expect(loader.routerHook).toBe("hook");
   });
 
-  it("takes the router hook and the picker from the library when the API lacks them", () => {
-    const openFilePicker = vi.fn();
-    const library = { routerHook: "library hook", openFilePicker };
+  it("takes the router hook from the library when the API lacks it", () => {
+    const library = { routerHook: "library hook" };
     const loader = loaderOf({ call: vi.fn() }, { DFL: library });
     expect(loader.library).toBe(library);
     expect(loader.routerHook).toBe("library hook");
-    loader.pick?.(1, "/home");
-    expect(openFilePicker).toHaveBeenCalledWith(1, "/home");
+  });
+
+  it("shows toasts on the entry's toaster, then the connected one's, then the library's", () => {
+    const toaster = () => ({ toast: vi.fn() });
+    const [own, linked, lent] = [toaster(), toaster(), toaster()];
+    const connect = vi.fn(() => ({ toaster: linked }));
+    const scope = {
+      __DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit: { connect },
+      DFL: { toaster: lent },
+    };
+    expect(loaderOf({ toaster: own }, scope).toast({ title: "a" })).toBe(true);
+    expect(own.toast).toHaveBeenCalledWith({ title: "a" });
+    expect(connect).not.toHaveBeenCalled();
+    expect(loaderOf({}, scope).toast({ title: "b" })).toBe(true);
+    expect(linked.toast).toHaveBeenCalledWith({ title: "b" });
+    expect(loaderOf({}, { DFL: { toaster: lent } }).toast({ title: "c" })).toBe(true);
+    expect(lent.toast).toHaveBeenCalledWith({ title: "c" });
+  });
+
+  it("answers false for a toast where nothing lends a toaster", () => {
+    expect(loaderOf({}, {}).toast({ title: "d" })).toBe(false);
   });
 
   it("rejects a call when the loader offers none", async () => {
     const loader = loaderOf({}, {});
     await expect(loader.call("read_value")).rejects.toThrow("no backend call");
-    expect(loader.pick).toBeUndefined();
   });
 });

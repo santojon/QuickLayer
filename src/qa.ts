@@ -4,8 +4,11 @@
 import {
   type AccountSource,
   type createEngine,
+  fixedLocale,
+  type LocaleSource,
   memoryKeyValue,
 } from "@shelveslabs/quicklayer-core";
+import type { ShSettingsPort } from "@shelveslabs/ui";
 import { type Scenario, SCENARIOS, seedHistory } from "@shelveslabs/quicklayer-core/testing";
 
 type EngineOptions = Parameters<typeof createEngine>[0];
@@ -21,6 +24,31 @@ const OTHER_ACCOUNT = "5a3c0e7d9b1f42a6c8e0d2b4f6a8c0e1";
 
 /** The scenario named at build time, empty in a production build. */
 export const QA_SESSIONS: string = __QL_QA__;
+
+/** A development build made with QL_QA_NATIVE_SECTIONS keeps the settings in memory, with every
+ *  area of the client's tabs on and accepted. */
+export const QA_NATIVE: boolean = __QL_QA_NATIVE__;
+
+const NATIVE_ON = {
+  nativeIntegrations: true,
+  nativePerformance: true,
+  nativeNotifications: true,
+  nativeQuickSettings: true,
+  nativeConsent: "performance,notifications,quick-settings",
+};
+
+/** Turns the sections in the client's tabs on, in the settings this build keeps in memory. */
+export function qaNative(settings: Pick<ShSettingsPort, "set">): void {
+  console.warn("QuickLayer", "QA settings in memory: the client's tabs on");
+  for (const [id, value] of Object.entries(NATIVE_ON)) settings.set(id, value);
+}
+
+/** The language a development build made with QL_QA_LOCALE draws in, whatever the client's. */
+export function qaLocale(client: LocaleSource): LocaleSource {
+  if (!__QL_QA_LOCALE__) return client;
+  console.warn("QuickLayer", "QA language:", __QL_QA_LOCALE__);
+  return fixedLocale(__QL_QA_LOCALE__);
+}
 
 /** The engine's history on memory, seeded with the scenario's earlier sessions. */
 export function sampleHistory(

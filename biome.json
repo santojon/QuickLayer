@@ -70,7 +70,7 @@
   },
   "overrides": [
     {
-      "includes": ["src/index.tsx", "src/shims/**", "tests/**", "*.config.ts"],
+      "includes": ["src/index.tsx", "tests/**", "*.config.ts"],
       "linter": {
         "rules": {
           "style": {

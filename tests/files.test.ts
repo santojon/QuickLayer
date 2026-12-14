@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { historyFiles } from "../src/files";
+import { folderOf, historyFiles } from "../src/files";
 import type { Call } from "../src/loader";
 
 const text = (key: string) => key;
 
 function backend(answers: Record<string, unknown> = {}) {
   return vi.fn(async (method: string) => {
-    if (method === "user_folder") return "/home/deck";
     const answer = answers[method];
     if (answer instanceof Error) throw answer;
     return answer;
@@ -14,17 +13,35 @@ function backend(answers: Record<string, unknown> = {}) {
 }
 
 describe("the history's file", () => {
-  it("has no file actions without the loader's picker", () => {
-    expect(historyFiles(undefined, backend(), text)).toBeUndefined();
+  it("names the folders through the backend, the path itself when it answers none", async () => {
+    const call = backend({ start_folder: "/home/deck/Downloads" });
+    expect(await historyFiles(call, text).folder("~/Downloads")).toBe("/home/deck/Downloads");
+    expect(call).toHaveBeenCalledWith("start_folder", { path: "~/Downloads" });
+    expect(await historyFiles(backend(), text).folder("~")).toBe("~");
   });
 
-  it("saves in the folder the user picks, starting at home", async () => {
-    const pick = vi.fn(async () => ({ path: "/home/deck/Documents" }));
+  it("lists a folder as the picker takes it, and nothing it cannot read", async () => {
+    const listing = {
+      path: "/home/deck",
+      parent: null,
+      entries: [{ name: "a.json", path: "/home/deck/a.json", folder: false }, { name: 3 }],
+      truncated: true,
+    };
+    const files = historyFiles(backend({ list_folder: listing }), text);
+    expect(await files.read("/home/deck")).toEqual({ ...listing, entries: [listing.entries[0]] });
+    const denied = historyFiles(backend({ list_folder: new Error("outside") }), text);
+    expect(await denied.read("/etc")).toBeUndefined();
+    expect(folderOf({ path: "/home/deck" })).toBeUndefined();
+  });
+
+  it("saves in the folder picked under the name given", async () => {
     const call = backend({ save_text: "quicklayer-history.json" });
-    const files = historyFiles(pick, call, text);
-    const saved = await files?.saveText({ suggestedName: "quicklayer-history.json", text: "{}" });
+    const saved = await historyFiles(call, text).saveText({
+      folder: "/home/deck/Documents",
+      name: "quicklayer-history.json",
+      text: "{}",
+    });
     expect(saved).toEqual({ ok: true, name: "quicklayer-history.json" });
-    expect(pick.mock.calls[0]?.slice(0, 2)).toEqual([1, "/home/deck"]);
     expect(call).toHaveBeenCalledWith("save_text", {
       folder: "/home/deck/Documents",
       name: "quicklayer-history.json",
@@ -32,37 +49,19 @@ describe("the history's file", () => {
     });
   });
 
-  it("tries the picker's short form when the long one answers no path", async () => {
-    const pick = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("form"))
-      .mockResolvedValueOnce("/home/deck/h.json");
-    const files = historyFiles(pick, backend({ open_text: '{"a":1}' }), text);
-    expect(await files?.openText({ accept: [".json"] })).toEqual({ ok: true, text: '{"a":1}' });
-    expect(pick.mock.calls[0]?.[5]).toEqual(["json"]);
-    expect(pick.mock.calls[1]).toEqual([0, "/home/deck"]);
-  });
-
-  it("answers cancelled when the user closes the picker", async () => {
-    const files = historyFiles(
-      vi.fn(async () => undefined),
-      backend(),
-      text,
-    );
-    expect(await files?.saveText({ suggestedName: "h.json", text: "{}" })).toMatchObject({
-      ok: false,
-      reason: "cancelled",
-    });
-    expect(await files?.openText({ accept: [".json"] })).toMatchObject({ reason: "cancelled" });
-  });
-
   it("answers a readable refusal when the backend fails, and never throws", async () => {
-    const pick = vi.fn(async () => ({ realpath: "/tmp/x.json" }));
-    const files = historyFiles(pick, backend({ open_text: new Error("outside") }), text);
-    const opened = await files?.openText({ accept: [".json"] });
+    const files = historyFiles(backend({ open_text: new Error("outside") }), text);
+    const opened = await files.openText({ path: "/tmp/x.json" });
     expect(opened).toMatchObject({ ok: false, reason: "failed" });
-    expect(opened && !opened.ok && opened.message).toContain("files.failed");
-    const odd = historyFiles(pick, backend({ open_text: 12 }), text);
-    expect(await odd?.openText({ accept: [] })).toMatchObject({ message: "files.unreadable" });
+    expect(opened.ok ? "" : opened.message).toContain("files.failed");
+    const odd = historyFiles(backend({ open_text: 12 }), text);
+    expect(await odd.openText({ path: "/home/deck/h.json" })).toMatchObject({
+      message: "files.unreadable",
+    });
+    expect(await odd.openText({ path: "/home/deck/h.json" })).not.toHaveProperty("ok", true);
+    expect(await historyFiles(backend({ open_text: "{}" }), text).openText({ path: "h" })).toEqual({
+      ok: true,
+      text: "{}",
+    });
   });
 });

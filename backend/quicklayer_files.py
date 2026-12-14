@@ -18,6 +18,8 @@ STEAM_ID = re.compile(r"^7656119\d{10}$")
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}\.(json|slvault)$")
 # The largest history or backup file the import reads; both keep themselves far below it.
 MAX_READ = 16 * 1024 * 1024
+# The most entries a folder's listing gives the picker.
+MAX_ENTRIES = 500
 
 
 def write_atomically(path: Path, text: str) -> None:
@@ -95,3 +97,35 @@ def open_text(home: str, path: str) -> str:
     if target.stat().st_size > MAX_READ:
         raise ValueError("the file is larger than any history")
     return target.read_text(encoding="utf-8")
+
+
+def start_folder(home: str, path: str) -> str:
+    """The folder a picker starts in: the one asked for while it is there, else the home. A `~`
+    at its start is the home."""
+    asked = home + path[1:] if path == "~" or path.startswith("~/") else path
+    try:
+        folder = inside(home, asked)
+    except PermissionError:
+        folder = None
+    return str(folder if folder and folder.is_dir() else Path(home).resolve())
+
+
+def entry(path: Path) -> dict[str, Any]:
+    return {"name": path.name, "path": str(path), "folder": path.is_dir()}
+
+
+def list_folder(home: str, path: str) -> dict[str, Any]:
+    """A folder inside the home folder for the picker: its folders, then its files, by name,
+    without the hidden ones."""
+    folder = inside(home, path)
+    shown = sorted(
+        (p for p in folder.iterdir() if not p.name.startswith(".")),
+        key=lambda p: (not p.is_dir(), p.name.lower()),
+    )
+    top = folder == Path(home).resolve()
+    return {
+        "path": str(folder),
+        "parent": None if top else str(folder.parent),
+        "entries": [entry(p) for p in shown[:MAX_ENTRIES]],
+        "truncated": len(shown) > MAX_ENTRIES,
+    }

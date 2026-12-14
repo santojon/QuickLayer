@@ -1,6 +1,8 @@
 {
   "files.failed": "Não foi possível usar o arquivo",
   "files.unreadable": "Não foi possível ler o arquivo",
-  "panel.accounts.label": "Contas Steam",
+  "notice.update": "Saiu o QuickLayer {version}",
+  "panel.cards.go": "Ir para os cartões",
+  "panel.cards.go-detail": "Direita ou B voltam para cá",
   "stats.detail.client": "Na Steam: {duration} em todos os dispositivos"
 }
