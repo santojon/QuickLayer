@@ -1,7 +1,12 @@
-// A game's art and the client's own playtime for it, from the client's app store. The client's
-// copy of a file comes first, then the store's.
+// A game's art, its name and the client's own playtime for it, from the client's app store. The
+// client's copy of a file comes first, then the store's.
 import { isAppId } from "@shelveslabs/quicklayer-core";
-import type { ArtSource, ClientPlaytime, GameArt } from "@shelveslabs/quicklayer-core/presentation";
+import type {
+  ArtSource,
+  ClientPlaytime,
+  GameArt,
+  GameNames,
+} from "@shelveslabs/quicklayer-core/presentation";
 import { memberOf, methodOf, numberOf, textOf, tried } from "./shape";
 
 const CLIENT = "https://steamloopback.host";
@@ -38,6 +43,7 @@ export function artOf(appId: number, overview: unknown): GameArt {
       `${STORE}/${appId}/header.jpg`,
     ],
     icon: [...copies(appId, overview, ["icon.jpg"]), ...icon],
+    header: [...copies(appId, overview, ["header.jpg"]), `${STORE}/${appId}/header.jpg`],
   };
 }
 
@@ -46,6 +52,11 @@ export function artSource(apps: () => unknown): ArtSource {
   return {
     read: async (appId) => (isAppId(appId) ? artOf(appId, overviewOf(apps(), appId)) : NO_ART),
   };
+}
+
+/** The name the client's library gives a game. */
+export function gameNames(apps: () => unknown): GameNames {
+  return (appId) => textOf(memberOf(overviewOf(apps(), appId), "display_name"));
 }
 
 /** The client's own total for a game, in minutes; nothing for zero or an unknown app. */

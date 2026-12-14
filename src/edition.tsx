@@ -29,7 +29,7 @@ import {
 import { isShRoot, type ShSettingsSnapshot } from "@shelveslabs/ui";
 import type { ReactElement } from "react";
 import { accountSource } from "./account";
-import { artSource, clientPlaytime } from "./art";
+import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside, rootMaker } from "./beside";
 import { batterySource } from "./battery";
 import { lifecycleSource } from "./capture";
@@ -122,6 +122,7 @@ function contextOf(loader: Loader, scope: Window, settings: Settings) {
     files: __QL_QA__ ? undefined : historyFiles(loader.pick, call, (key) => i18n.t(key)),
     route: statsRoute(loader.routerHook, memberOf(loader.library, "Navigation"), warn),
     clientPlaytime: clientPlaytime(() => client.apps),
+    names: gameNames(() => client.apps),
   };
   return ctx;
 }

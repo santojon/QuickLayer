@@ -77,6 +77,7 @@ export function simulate(options: SimulationOptions): Simulation {
     files: options.files,
     route: pageRoute(options.page),
     clientPlaytime: async () => undefined,
+    names: () => undefined,
   };
   const off = settings.port.subscribe((values) => {
     engine.updateSettings(engineSettings(values));

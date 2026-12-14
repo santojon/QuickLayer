@@ -7,7 +7,7 @@ import {
 import { manualTime } from "@shelveslabs/quicklayer-core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { accountSource, steamIdOf } from "../src/account";
-import { artOf, artSource, clientPlaytime } from "../src/art";
+import { artOf, artSource, clientPlaytime, gameNames } from "../src/art";
 import { batterySource, readingOf } from "../src/battery";
 import { localeSource } from "../src/locale";
 
@@ -157,6 +157,10 @@ describe("the art and the client's playtime", () => {
       "https://steamloopback.host/assets/620/icon.jpg?c=7",
       "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/abc.jpg",
     ]);
+    expect(art.header).toEqual([
+      "https://steamloopback.host/assets/620/header.jpg?c=7",
+      "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/620/header.jpg",
+    ]);
   });
 
   it("gives no client copy for an app the client fetched no art for", async () => {
@@ -165,6 +169,13 @@ describe("the art and the client's playtime", () => {
     expect(art.capsule.every((address) => address.startsWith("https://shared."))).toBe(true);
     expect(art.icon).toEqual([]);
     expect(await artSource(() => apps).read(0)).toEqual({ capsule: [], icon: [] });
+  });
+
+  it("names a game as the client's library does, and nothing for an app it does not know", () => {
+    const overviews: Record<number, object> = { 1: { display_name: "Birch Hollow" }, 2: {} };
+    const names = gameNames(() => ({ GetAppOverviewByAppID: (id: number) => overviews[id] }));
+    expect([names(1), names(2), names(3)]).toEqual(["Birch Hollow", undefined, undefined]);
+    expect(gameNames(() => undefined)(1)).toBeUndefined();
   });
 
   it("reads the client's own total, and nothing for none", async () => {

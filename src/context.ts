@@ -4,6 +4,7 @@ import type {
   Art,
   ClientPlaytime,
   Display,
+  GameNames,
   HistoryFiles,
   PanelSettings,
 } from "@shelveslabs/quicklayer-core/presentation";
@@ -29,4 +30,6 @@ export interface EditionContext {
   readonly files?: HistoryFiles;
   readonly route?: StatsRoute;
   readonly clientPlaytime: ClientPlaytime;
+  /** The client's name for a game whose sessions have none. */
+  readonly names: GameNames;
 }

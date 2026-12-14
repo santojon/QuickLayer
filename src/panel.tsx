@@ -37,7 +37,7 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
         <CaptureStatus engine={ctx.engine} t={t} />
         <LeaseStatus lease={ctx.lease} t={t} />
       </div>
-      <PlayingNow engine={ctx.engine} t={t} />
+      <PlayingNow engine={ctx.engine} t={t} names={ctx.names} />
       {ctx.route ? <StatsRow t={t} onOpen={ctx.route.open} /> : null}
       <DeclaredSettings settings={ctx.settings} display={ctx.display} locale={tag} t={t} />
       <PrivacySection engine={ctx.engine} name={NAME} files={ctx.files} t={t} />
@@ -57,6 +57,7 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
         css={libraryCss}
         goBack={() => ctx.route?.back()}
         clientPlaytime={ctx.clientPlaytime}
+        names={ctx.names}
       />
     </div>
   );
@@ -71,6 +72,7 @@ export function Cards({ ctx }: { readonly ctx: EditionContext }) {
       i18n={ctx.i18n}
       pluginId={PLUGIN_ID}
       css={libraryCss}
+      names={ctx.names}
     />
   );
 }
