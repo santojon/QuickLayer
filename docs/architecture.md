@@ -18,8 +18,8 @@ This repository is the plugin that runs the core under Decky Loader. It holds:
 
 - the **entry** the loader calls, and one load of the plugin with its teardown;
 - the **bindings**, one per port, that answer the core from the loader and
-  from the Steam client, the app lifecycle read through
-  `@open-gaming-tools/steam`;
+  from the Steam client, whose lifecycle, apps, account and battery they read
+  only through the readers of `@open-gaming-tools/steam`;
 - the **panel**, the **page** and the **cards**, put together from the core's
   pieces, and the plugin's own texts;
 - the **link to Deck Shelves**, which offers it the core's habit fields and
@@ -65,10 +65,11 @@ flowchart TB
 | `HistoryFiles` | `src/files.ts` | saving and opening the export file where the user picks |
 | `Clock`, `Scheduler` | the core's `systemClock`, `systemScheduler` | the time and the one timer |
 
-Each binding reads what it is handed as a value of unknown shape and checks
-every member it uses (`src/shape.ts`). A read the client refuses, or one it
-does not offer, falls back to what the core already expects: no battery,
-English, one history for every account, capture not available.
+Each binding reads what the loader hands it as a value of unknown shape and
+checks every member it uses (`src/shape.ts`); the client's values come typed
+from the readers. A read the client refuses, or one it does not offer, falls
+back to what the core already expects: no battery, English, one history for
+every account, capture not available.
 
 ## Directory structure
 
@@ -80,7 +81,6 @@ src/
 ├── index.tsx           the entry the loader calls on each load
 ├── edition.tsx         one load: dispose the copy before, bind the ports, start the engine, teardown
 ├── loader.ts           what the plugin takes from the loader: UI library, backend call, router, picker
-├── client.ts           the client's own objects, read when asked
 ├── capture.ts          the capture source over the app lifecycle
 ├── copies.ts           the teardown each copy leaves for the next one
 ├── storage.ts          the key-value port over the backend, with a call limit

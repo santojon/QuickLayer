@@ -1,7 +1,12 @@
 // One load of the plugin under the loader: the engine over the client's lifecycle and the backend's
 // files, the panel, the page and the cards beside the menu, and the teardown the loader runs when it
 // unloads the plugin.
-import { createAppLifecycle, createClientPlaces } from "@open-gaming-tools/steam";
+import {
+  createAccount,
+  createAppLifecycle,
+  createAppStore,
+  createClientPlaces,
+} from "@open-gaming-tools/steam";
 import {
   createEngine,
   createI18n,
@@ -33,7 +38,6 @@ import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside, rootMaker } from "./beside";
 import { batterySource } from "./battery";
 import { lifecycleSource } from "./capture";
-import { type Client, clientOf } from "./client";
 import { type EditionContext, NAME } from "./context";
 import { disposeEarlier, forget, keep } from "./copies";
 import { historyFiles } from "./files";
@@ -71,10 +75,12 @@ const historyOf = (call: Call, account: SampleAccount) =>
     ? sampleHistory(QA_SESSIONS, account)
     : { kv: backendKeyValue(call, "history"), storage: "persistent" as const };
 
-function engineOver(scope: Window, client: Client, call: Call, settings: Settings) {
+function engineOver(scope: Window, call: Call, settings: Settings) {
   const lease = createStore<{ readonly state: LeaseState | null }>({ state: null });
   let shared: SharedEngine | null = null;
-  const account = accountSource(client.session, call, (error) => warn("the account", error));
+  const account = accountSource(createAccount({ global: scope }), call, (error) =>
+    warn("the account", error),
+  );
   const source = leasedSource(
     lifecycleSource(createAppLifecycle({ global: scope })),
     sharedLease(scope),
@@ -88,7 +94,7 @@ function engineOver(scope: Window, client: Client, call: Call, settings: Setting
     ...historyOf(call, account),
     source,
     account: account.source,
-    battery: batterySource(scope, client.steam),
+    battery: batterySource(scope),
     clock: systemClock,
     scheduler: systemScheduler,
     settings: engineSettings(settings.port.get()),
@@ -103,9 +109,9 @@ function engineOver(scope: Window, client: Client, call: Call, settings: Setting
 }
 
 function contextOf(loader: Loader, scope: Window, settings: Settings) {
-  const client = clientOf(scope);
+  const apps = createAppStore({ global: scope });
   const call = limited(loader.call);
-  const { shared, lease } = engineOver(scope, client, call, settings);
+  const { shared, lease } = engineOver(scope, call, settings);
   const engine = shared.engine;
   const i18n = createI18n({ source: localeSource(scope), catalogs: CATALOGS });
   const ctx: EditionContext = {
@@ -115,14 +121,14 @@ function contextOf(loader: Loader, scope: Window, settings: Settings) {
       warn(`the setting ${id} was refused`, reason),
     ),
     display: createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) }),
-    art: createArt({ source: artSource(() => client.apps), onError: warn }),
+    art: createArt({ source: artSource(apps), onError: warn }),
     lease,
     handOver: () => shared.handOver(),
     ui: libraryUi(loader.library),
     files: __QL_QA__ ? undefined : historyFiles(loader.pick, call, (key) => i18n.t(key)),
     route: statsRoute(loader.routerHook, memberOf(loader.library, "Navigation"), warn),
-    clientPlaytime: clientPlaytime(() => client.apps),
-    names: gameNames(() => client.apps),
+    clientPlaytime: clientPlaytime(apps),
+    names: gameNames(apps),
   };
   return ctx;
 }
