@@ -36,8 +36,15 @@ export function readingOf(report: BatteryReport | undefined): Reading {
     : { state, level: Math.min(100, Math.max(0, report.level * 100)) };
 }
 
+// Only a relay that reads as a battery reader is taken; any other is replaced.
+function keptReader(scope: object): Battery | undefined {
+  const found: unknown = Reflect.get(scope, RELAY);
+  const reads = typeof found === "object" && found !== null && "last" in found;
+  return reads && typeof found.last === "function" ? (found as Battery) : undefined;
+}
+
 function relayOf(scope: object): Battery | undefined {
-  const found = Reflect.get(scope, RELAY) as Battery | undefined;
+  const found = keptReader(scope);
   if (found) return found;
   const battery = createBattery({ global: scope });
   battery.subscribe(() => {});

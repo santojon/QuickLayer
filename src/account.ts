@@ -1,6 +1,6 @@
 // The signed-in Steam account, as an id the history can keep: the backend derives it from the
 // account's id with a secret of this install's, so it never leads back to the account.
-import type { Account } from "@open-gaming-tools/steam";
+import type { AccountStore } from "@open-gaming-tools/steam";
 import type { AccountSource } from "@shelveslabs/quicklayer-core";
 import type { Call } from "./loader";
 
@@ -11,7 +11,11 @@ const OPAQUE = /^[0-9a-f]{32}$/;
  * The client starts its session again on a sign-in, and the plugin with it, so there is no change
  * to follow after that.
  */
-export function accountSource(account: Account, call: Call, onError: (error: unknown) => void) {
+export function accountSource(
+  account: AccountStore,
+  call: Call,
+  onError: (error: unknown) => void,
+) {
   let current: string | null = null;
   const listeners = new Set<(id: string | null) => void>();
   const settle = (answer: unknown) => {

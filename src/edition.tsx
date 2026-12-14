@@ -2,7 +2,8 @@
 // files, the panel, the page and the cards beside the menu, and the teardown the loader runs when it
 // unloads the plugin.
 import {
-  createAccount,
+  createAccountStore,
+  createAppDetailsStore,
   createAppLifecycle,
   createAppStore,
   createClientPlaces,
@@ -78,7 +79,7 @@ const historyOf = (call: Call, account: SampleAccount) =>
 function engineOver(scope: Window, call: Call, settings: Settings) {
   const lease = createStore<{ readonly state: LeaseState | null }>({ state: null });
   let shared: SharedEngine | null = null;
-  const account = accountSource(createAccount({ global: scope }), call, (error) =>
+  const account = accountSource(createAccountStore({ global: scope }), call, (error) =>
     warn("the account", error),
   );
   const source = leasedSource(
@@ -108,7 +109,7 @@ function engineOver(scope: Window, call: Call, settings: Settings) {
   return { shared, lease };
 }
 
-function contextOf(loader: Loader, scope: Window, settings: Settings) {
+function contextOf(loader: Loader, scope: Window, settings: Settings, artRevision: () => number) {
   const apps = createAppStore({ global: scope });
   const call = limited(loader.call);
   const { shared, lease } = engineOver(scope, call, settings);
@@ -121,7 +122,10 @@ function contextOf(loader: Loader, scope: Window, settings: Settings) {
       warn(`the setting ${id} was refused`, reason),
     ),
     display: createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) }),
-    art: createArt({ source: artSource(apps), onError: warn }),
+    art: createArt({
+      source: artSource(apps, createAppDetailsStore({ global: scope }), artRevision),
+      onError: warn,
+    }),
     lease,
     handOver: () => shared.handOver(),
     ui: libraryUi(loader.library),
@@ -138,13 +142,16 @@ function followSettings(ctx: EditionContext, values: ShSettingsSnapshot): void {
   ctx.display.updateDeclared(displayOptions(values));
 }
 
-function cardsOf(ctx: EditionContext, loader: Loader, scope: Window) {
+function cardsOf(ctx: EditionContext, loader: Loader, scope: Window, drawn: () => void) {
   return cardsBeside({
     places: createClientPlaces({ pluginRoot: isShRoot }),
     rootIn: rootMaker(scope, loader.library),
     display: ctx.display,
     lease: ctx.lease,
-    cards: () => <Cards ctx={ctx} />,
+    cards: () => {
+      drawn();
+      return <Cards ctx={ctx} />;
+    },
     warn,
   });
 }
@@ -161,12 +168,16 @@ export function startEdition(loader: Loader, scope: Window): LoaderPlugin {
   const settings = settingsOver(folderOf(limited(loader.call), "settings"), (error) =>
     warn("the settings", error),
   );
-  const ctx = contextOf(loader, scope, settings);
+  // The cards load the user's own images again each time they are drawn anew.
+  let artRevision = Date.now();
+  const ctx = contextOf(loader, scope, settings, () => artRevision);
   const stops = [
     settings.port.subscribe((values) => followSettings(ctx, values)),
     ctx.route?.register(() => <Statistics ctx={ctx} />),
     registerWhileHeld(ctx.engine, ctx.lease, (error) => warn("Deck Shelves", error)),
-    cardsOf(ctx, loader, scope),
+    cardsOf(ctx, loader, scope, () => {
+      artRevision = Date.now();
+    }),
     () => ctx.art.dispose(),
     () => ctx.display.dispose(),
     () => ctx.i18n.dispose(),
