@@ -1,0 +1,69 @@
+name: "Triage · Stale issues"
+
+# Three buckets by status label: needs-info warns at 21d and closes 14d later; triage warns at 30d
+# and closes 30d later; confirmed only gets `status::stale` at 60d. A manual run is a dry run by default.
+
+on:
+  workflow_dispatch:
+    inputs:
+      debug_only:
+        description: "Dry run — log actions without changing any issue"
+        type: boolean
+        default: true
+  schedule:
+    - cron: "0 9 * * 1" # Monday 09:00 UTC, after enforce-repo-settings
+
+permissions:
+  issues: write
+  pull-requests: write # required by actions/stale; PRs are exempted below (days-before-pr-* = -1)
+
+concurrency:
+  group: stale-issues
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1 # serialize so the three buckets never write the same issue concurrently
+      matrix:
+        include:
+          - bucket: needs-info
+            only_labels: "status::needs-info"
+            days_before_stale: 21
+            days_before_close: 14
+            stale_message: "This issue has been waiting on the requested information for a while. If it's still relevant, please reply with those details; otherwise it will be closed in 14 days."
+            close_message: "Closing because we didn't hear back. If you can still reproduce it, comment and we'll reopen."
+          - bucket: triage
+            only_labels: "status::triage"
+            days_before_stale: 30
+            days_before_close: 30
+            stale_message: "This issue hasn't had any activity for a while. If it's still relevant, a comment keeps it open; otherwise it will be closed in 30 days."
+            close_message: "Closing for inactivity. If this still happens on a current version, comment with details and we'll take another look."
+          - bucket: confirmed
+            only_labels: "status::confirmed"
+            days_before_stale: 60
+            days_before_close: -1 # label only, never closed
+            stale_message: ""
+            close_message: ""
+    steps:
+      - name: Stale (${{ matrix.bucket }})
+        uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          debug-only: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_only }}
+          ascending: true
+          operations-per-run: 60
+          stale-issue-label: "status::stale"
+          only-labels: ${{ matrix.only_labels }}
+          exempt-issue-labels: "status::keep-open,priority::critical,priority::high"
+          days-before-issue-stale: ${{ matrix.days_before_stale }}
+          days-before-issue-close: ${{ matrix.days_before_close }}
+          stale-issue-message: ${{ matrix.stale_message }}
+          close-issue-message: ${{ matrix.close_message }}
+          remove-stale-when-updated: true
+          exempt-all-assignees: true
+          exempt-all-milestones: true
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          enable-statistics: true

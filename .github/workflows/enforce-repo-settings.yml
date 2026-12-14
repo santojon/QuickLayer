@@ -1,0 +1,70 @@
+name: "Ops · Enforce repo settings"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/labels.json]
+  schedule:
+    - cron: "0 8 * * 1" # Every Monday at 08:00 UTC
+
+permissions: {}
+
+jobs:
+  enforce:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/labels.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Sync labels with .github/labels.json
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { owner, repo } = context.repo;
+            const wanted = JSON.parse(fs.readFileSync('.github/labels.json', 'utf8'));
+            const existing = await github.paginate(github.rest.issues.listLabelsForRepo, { owner, repo, per_page: 100 });
+            const byName = new Map(existing.map((label) => [label.name, label]));
+            for (const label of wanted) {
+              const current = byName.get(label.name);
+              if (!current) {
+                await github.rest.issues.createLabel({ owner, repo, ...label });
+                core.info(`Created label: ${label.name}`);
+              } else if (current.color.toLowerCase() !== label.color || (current.description ?? '') !== label.description) {
+                await github.rest.issues.updateLabel({ owner, repo, ...label });
+                core.info(`Updated label: ${label.name}`);
+              }
+            }
+            // Removing a label takes it off every issue, so a label outside the set is only reported.
+            const names = new Set(wanted.map((label) => label.name));
+            const extra = existing.map((label) => label.name).filter((name) => !names.has(name));
+            if (extra.length > 0) core.warning('Labels outside .github/labels.json: ' + extra.join(', '));
+
+      # The repository's token cannot change its settings: this only says which ones drifted.
+      - name: Check squash merge and delete-branch-on-merge
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { data: current } = await github.rest.repos.get({ owner, repo });
+            const wanted = {
+              allow_squash_merge: true,
+              allow_merge_commit: false,
+              allow_rebase_merge: false,
+              delete_branch_on_merge: true,
+            };
+            const unread = Object.keys(wanted).filter((key) => current[key] === undefined);
+            const drifted = Object.keys(wanted).filter((key) => key in current && current[key] !== wanted[key]);
+            if (unread.length > 0) core.warning('The token cannot read: ' + unread.join(', ') + '.');
+            if (drifted.length === 0) {
+              core.info('Repository merge settings already configured.');
+            } else {
+              core.setFailed('Merge settings differ: ' + drifted.join(', ') + '. Set them under Settings, General, Pull Requests.');
+            }

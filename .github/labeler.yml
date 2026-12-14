@@ -1,0 +1,50 @@
+# Area labels by the paths a pull request changes.
+
+area::capture:
+  - changed-files:
+      - any-glob-to-any-file: "src/capture.ts"
+
+area::cards:
+  - changed-files:
+      - any-glob-to-any-file: "src/beside.ts"
+
+area::statistics:
+  - changed-files:
+      - any-glob-to-any-file: "src/pages.ts"
+
+area::history:
+  - changed-files:
+      - any-glob-to-any-file: ["src/storage.ts", "src/files.ts", "backend/**"]
+
+area::panel:
+  - changed-files:
+      - any-glob-to-any-file: ["src/panel.tsx", "src/settings.ts"]
+
+area::i18n:
+  - changed-files:
+      - any-glob-to-any-file: "src/i18n/**"
+
+area::ports:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/loader.ts"
+          - "src/shims/**"
+          - "src/account.ts"
+          - "src/art.ts"
+          - "src/battery.ts"
+          - "src/copies.ts"
+          - "src/locale.ts"
+          - "src/shape.ts"
+          - "src/ui.ts"
+
+area::backend:
+  - changed-files:
+      - any-glob-to-any-file: ["main.py", "backend/**"]
+
+area::simulator:
+  - changed-files:
+      - any-glob-to-any-file: "simulator/**"
+
+area::build:
+  - changed-files:
+      - any-glob-to-any-file: ["scripts/**", "plugin.json", "vite.config.ts"]

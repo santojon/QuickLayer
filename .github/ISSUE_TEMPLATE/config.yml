@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: What is recorded and kept
+    url: https://github.com/santojon/QuickLayer/blob/main/docs/history.md
+    about: The history, its retention and the export file.
+  - name: Discord
+    url: https://discord.gg/EChuVEDakk
+    about: Questions and chat, shared with Deck Shelves.
+  - name: r/DeckShelves
+    url: https://www.reddit.com/r/DeckShelves/
+    about: The community shared with Deck Shelves.
+  - name: Report a security problem
+    url: https://github.com/santojon/QuickLayer/security/advisories/new
+    about: Privately, never in a public issue.

@@ -7,11 +7,9 @@
 </p>
 
 [![CI](https://github.com/santojon/QuickLayer/actions/workflows/ci.yml/badge.svg)](https://github.com/santojon/QuickLayer/actions/workflows/ci.yml)
-[![Release](https://github.com/santojon/QuickLayer/actions/workflows/release.yml/badge.svg)](https://github.com/santojon/QuickLayer/actions/workflows/release.yml)
-[![GitHub release](https://img.shields.io/github/v/release/santojon/QuickLayer?label=latest&color=blue)](https://github.com/santojon/QuickLayer/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/santojon/QuickLayer/total.svg?label=downloads&color=blue)](https://github.com/santojon/QuickLayer/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-SteamOS%20%C2%B7%20Linux-purple?logo=steamdeck&logoColor=white)](https://github.com/ValveSoftware/SteamOS)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/santojon/QuickLayer?label=latest&color=blue)](https://github.com/santojon/QuickLayer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/santojon/QuickLayer/total.svg?label=downloads&color=blue)](https://github.com/santojon/QuickLayer/releases)
+[![License](https://img.shields.io/github/license/santojon/QuickLayer?color=green)](LICENSE)
 
 </div>
 
@@ -236,12 +234,10 @@ ES modules.
 
 ## Contributing
 
-[![Issues](https://img.shields.io/github/issues/santojon/QuickLayer?color=%2344cc11)](https://github.com/santojon/QuickLayer/issues)
-
 Bug reports and pull requests are welcome; the
 [development guide](docs/development.md) covers getting started and the checks
-a change has to pass. Report security problems privately through the
-repository's Security tab, not in public issues.
+a change has to pass. Security problems go through
+[SECURITY.md](SECURITY.md), not public issues.
 
 ## License
 

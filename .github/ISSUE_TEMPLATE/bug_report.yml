@@ -1,0 +1,77 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly
+labels: ["type::bug", "status::triage"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. If the panel says capture is paused or not available, say so.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a game
+        2. Close it after...
+        3. Open the statistics page and see...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: QuickLayer version
+      description: As the loader's plugin list shows it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: client_channel
+    attributes:
+      label: Steam client channel
+      description: Stable, unless you joined the Steam client beta.
+      options:
+        - Stable
+        - Beta
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: System and version
+      placeholder: "SteamOS 3.7.13"
+    validations:
+      required: true
+
+  - type: input
+    id: loader
+    attributes:
+      label: Decky Loader version
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The log the loader keeps for QuickLayer, under `~/homebrew/logs/`.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: export
+    attributes:
+      label: History export
+      description: |
+        When the problem is in the recorded play, attach the file from **Export history**, or the
+        `.slvault` file from **Back up everything** inside a `.zip` (GitHub does not take `.slvault`
+        files). Look through it first: it holds your play history.
+    validations:
+      required: false

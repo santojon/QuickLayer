@@ -1,0 +1,79 @@
+# Security Policy
+
+## Supported versions
+
+Only the latest release gets fixes, so the safest place to be is the latest
+one. Pre-releases and older versions are not patched.
+
+## Reporting a vulnerability
+
+Report it privately through GitHub Security Advisories:
+[github.com/santojon/QuickLayer/security/advisories](https://github.com/santojon/QuickLayer/security/advisories).
+If that isn't available to you, contact me directly before saying anything in
+public. Please don't open a public issue for a vulnerability.
+
+Include what you can of:
+
+- the kind of vulnerability and its impact
+- steps to reproduce, ideally a minimal case
+- expected vs actual behaviour
+- logs or screenshots
+- a suggested fix (optional)
+
+I look into reports as soon as I can, and may suggest a temporary mitigation
+before a full fix ships. Please keep the details private until the fix is
+released. Once it is, the fix is noted in the release notes or an advisory,
+and I credit the reporter unless they prefer to stay anonymous.
+
+## Scope
+
+In scope:
+
+- the history's files, their export and import, backups and restores
+- the backend's file access and the paths it accepts
+- the account id the history keeps
+- UI injection into Steam
+- vulnerabilities in dependencies that affect what ships
+
+Usually out of scope, unless they lead to a practical exploit:
+
+- denial of service caused by unsupported modifications
+- attacks that need physical access to the device
+- theoretical attacks without a realistic path
+
+## How the plugin handles data
+
+- **Nothing leaves the device.** There is no analytics and no sign-in. The
+  only requests are for game art the Steam client has not cached, from
+  Steam's image servers.
+- **Files.** The backend keeps the history and the settings as JSON files in
+  the folder the loader gives the plugin, one file per key, each written to a
+  temporary file and moved into place. A key's name must be a short
+  `folder/key` of lowercase letters, digits and dashes, so a call cannot
+  reach a path outside that folder.
+- **Exports and imports stay in your home folder.** An export or backup is
+  written only to a folder inside your home folder, after following any
+  symbolic link, under a plain file name ending in `.json` or `.slvault`. An
+  import or restore reads only a file inside your home folder, up to 16 MiB;
+  a restore shows what the file holds before anything changes, and a restore
+  point is saved before each import and restore.
+- **Your Steam account ID is not stored.** The backend turns it into a
+  32-character id with a random secret made on the first start and kept
+  beside the history. The id stays the same for one account on this install
+  and leads nowhere outside it; exports and backups carry the id, not the
+  Steam ID.
+- **No code from the network.** The plugin runs no code it downloads, and the
+  backend runs no other program. Other plugins run in the same Steam process
+  and can call the backend's methods; each checks its arguments as described
+  above.
+- **Few dependencies.** The frontend bundles the QuickLayer core and the
+  libraries it is built on (listed with their licenses in the package's
+  `THIRD_PARTY_NOTICES` and its `.cdx.json`) and uses the Steam client's own
+  React; the backend uses the Python standard library only.
+
+## Limits
+
+QuickLayer runs inside Steam with the permissions Decky Loader gives every
+plugin. Its security can't exceed that of SteamOS, Decky Loader and the other
+plugins you install. Keep them updated, install plugins from sources you
+trust, and avoid modified builds of this one.
