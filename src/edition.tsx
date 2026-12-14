@@ -3,7 +3,7 @@
 // unloads the plugin.
 import {
   createAccountStore,
-  createAppDetailsStore,
+  createAppArt,
   createAppLifecycle,
   createAppStore,
   createClientPlaces,
@@ -154,7 +154,6 @@ function contextOf(
   settings: Settings,
   ui: EditionUi,
   images: ArtStore,
-  artRevision: () => number,
   client: Client,
 ) {
   const apps = createAppStore({ global: scope });
@@ -175,7 +174,7 @@ function contextOf(
     ),
     display: createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) }),
     art: createArt({
-      source: artSource(apps, createAppDetailsStore({ global: scope }), artRevision),
+      source: artSource(createAppArt({ global: scope })),
       images,
       onError: warn,
     }),
@@ -262,22 +261,13 @@ function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, rea
   };
 }
 
-function cardsOf(
-  ctx: EditionContext,
-  main: MainWindow,
-  places: ClientPlaces,
-  roots: CardRoots,
-  drawn: () => void,
-) {
+function cardsOf(ctx: EditionContext, main: MainWindow, places: ClientPlaces, roots: CardRoots) {
   return cardsBeside({
     places,
     rootIn: roots.rootIn,
     display: ctx.display,
     lease: ctx.lease,
-    cards: () => {
-      drawn();
-      return <Cards ctx={ctx} onError={(error) => warn("the cards failed to draw", error)} />;
-    },
+    cards: () => <Cards ctx={ctx} onError={(error) => warn("the cards failed to draw", error)} />,
     mainView: () => main.view(),
     warn,
     tell,
@@ -301,8 +291,6 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
   disposeEarlier(scope, warn);
   const kept = QA_NATIVE ? memoryKeyValue() : folderOf(limited(loader.call), "settings");
   const settings = settingsOver(kept, (error) => warn("the settings", error));
-  // The cards load the user's own images again each time they are drawn anew.
-  let artRevision = Date.now();
   const client: Client = {
     main: createMainWindow({ global: scope }),
     lifecycle: createAppLifecycle({ global: scope }),
@@ -318,7 +306,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
   const clientReact = createClientReact({ global: scope });
   const roots = cardRoots(loader.routerHook, () => bindClientReact(clientReact), warn);
   const places = createClientPlaces({ pluginRoot: isShRoot });
-  const plain = contextOf(loader, scope, settings, ui, images, () => artRevision, client);
+  const plain = contextOf(loader, scope, settings, ui, images, client);
   const sections = tabsOf(plain, places, roots, react);
   const ownTab = ownTabOver({
     tab: createQuickAccessTab({ places, ...OWN_TAB }),
@@ -341,9 +329,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     registerWhileHeld(ctx.engine, ctx.lease, (error) => warn("Deck Shelves", error)),
     toastNotices(ctx, loader.toast, settings, warn),
     toastUpdates(ctx, loader.toast),
-    cardsOf(ctx, client.main, places, roots, () => {
-      artRevision = Date.now();
-    }),
+    cardsOf(ctx, client.main, places, roots),
     sections.stop,
     ownTab.follow(),
     roots.stop,
