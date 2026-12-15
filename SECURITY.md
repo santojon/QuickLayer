@@ -43,9 +43,17 @@ Usually out of scope, unless they lead to a practical exploit:
 
 ## How the plugin handles data
 
-- **Nothing leaves the device.** There is no analytics and no sign-in. The
-  only requests are for game art the Steam client has not cached, from
-  Steam's image servers.
+- **What leaves the device.** There is no analytics and no sign-in. Besides
+  game art the Steam client has not cached, from Steam's image servers, the
+  only request is the update check, on by default: it reads the public list of
+  this repository's releases and sends nothing about you or your play. Turn
+  **Check for updates** off in the panel and it is never made.
+- **The update check.** On each load and when the check or its channel
+  changes, the backend asks `api.github.com` for the releases: one HTTPS GET
+  with no cookie or token, its certificate verified, a 5 second limit, no
+  redirect followed and an answer of at most 1 MiB. It reads only the versions
+  and their notes and downloads nothing; the panel says a newer version is out
+  and you install it yourself.
 - **Files.** The backend keeps the history and the settings as JSON files in
   the folder the loader gives the plugin, one file per key, each written to a
   temporary file and moved into place. A key's name must be a short
