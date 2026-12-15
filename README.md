@@ -19,6 +19,10 @@ playing and why, and a statistics page with play time by game and by period,
 opened from its Quick Access panel. It needs no tagging, keeps everything on
 the device and sends nothing about you or your play.
 
+<p align="center">
+  <img src="assets/screenshots/cards-stack.png" alt="QuickLayer's cards stacked beside the Quick Access menu, the running game first" width="768">
+</p>
+
 ## Contents
 
 - [QuickLayer](#quicklayer)
@@ -75,6 +79,11 @@ the device and sends nothing about you or your play.
   menu, like another plugin's column or the friends' chat, the cards step aside
   until it narrows again. See [cards](docs/cards.md).
 
+<p align="center">
+  <img src="assets/screenshots/cards-list.png" alt="The cards as a centered list, the running game on the first, larger row" width="380">
+  <img src="assets/screenshots/cards-grid.png" alt="The cards as a grid, the running game on a row of its own above the others" width="380">
+</p>
+
 ### Statistics
 
 - Play time, sessions and games for today, this week, the last 30 or 90 days,
@@ -86,6 +95,11 @@ the device and sends nothing about you or your play.
   corrected and the observed time.
 - Periods with estimated time say so, and two games running at once count
   once.
+
+<p align="center">
+  <img src="assets/screenshots/statistics.png" alt="The statistics page: play time, sessions and games for the period, by game" width="380">
+  <img src="assets/screenshots/game-detail.png" alt="A game's sessions and daily totals" width="380">
+</p>
 
 ### History
 
@@ -129,6 +143,22 @@ the device and sends nothing about you or your play.
 - With **Check for updates** on, the panel's icon and a notification say when
   a newer QuickLayer is out, on the beta channel too if you choose it.
 - English and Brazilian Portuguese, following the client's language.
+
+<p align="center">
+  <img src="assets/screenshots/panel.png" alt="QuickLayer's Quick Access panel" width="320">
+</p>
+
+With native integrations on, three of the client's own Quick Access tabs can
+get a section, each turned on by you: Performance shows the running game with
+its session and today's time, only while a game runs; Notifications the last
+session's summary, a way to the statistics and the notification switches; and
+Quick Settings a switch to pause capture.
+
+<p align="center">
+  <img src="assets/screenshots/native-performance.png" alt="QuickLayer's section in the client's Performance tab" width="260">
+  <img src="assets/screenshots/native-notifications.png" alt="QuickLayer's section in the client's Notifications tab" width="260">
+  <img src="assets/screenshots/native-quick-settings.png" alt="QuickLayer's section in the client's Quick Settings tab" width="260">
+</p>
 
 ### Deck Shelves
 
