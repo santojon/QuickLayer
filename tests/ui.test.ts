@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { editionUi } from "../src/ui";
 
 const clientTarget = () => null;
+const libraryTarget = () => null;
 const library = {
-  Focusable: () => null,
+  Focusable: libraryTarget,
   GamepadButton: { OK: 1 },
   showContextMenu: vi.fn(),
   Menu: () => null,
@@ -53,11 +54,11 @@ describe("the pieces the UI library draws with", () => {
     expect(typeof ui.port.dialogs?.open).toBe("function");
   });
 
-  it("takes no focus member from the loader's library", () => {
+  it("uses the library's focus members while the client's are absent", () => {
     const { mounted } = mountedWith({});
     const { focus } = editionUi(mounted, library, vi.fn()).port;
-    expect(focus?.FocusTarget).toBeUndefined();
-    expect(focus?.buttonCodes).toBeUndefined();
+    expect(focus?.FocusTarget).toBe(libraryTarget);
+    expect(focus?.buttonCodes).toEqual({ OK: 1 });
   });
 
   it("leaves the confirmation to the library's own dialog", () => {
@@ -69,7 +70,7 @@ describe("the pieces the UI library draws with", () => {
     const { mounted, change } = mountedWith({});
     const ui = editionUi(mounted, library, vi.fn());
     const port = ui.port;
-    expect(port.focus?.FocusTarget).toBeUndefined();
+    expect(port.focus?.FocusTarget).toBe(libraryTarget);
     change({ focus: { FocusTarget: clientTarget } });
     expect(ui.port).toBe(port);
     expect(port.focus?.FocusTarget).toBe(clientTarget);

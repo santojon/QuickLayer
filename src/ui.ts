@@ -1,8 +1,8 @@
 // The client's pieces the UI library draws with. Each member comes from the first source that has
 // it: what the client has mounted, read through the steam package, then the loader's library,
-// which alone holds the client's menu and a modal stack; the focus members are the client's alone.
-// The dialogs themselves are the library's. The focus moves to an element of the main window, the
-// cards among them, through the client's window.
+// which alone holds the client's menu and a modal stack. The dialogs themselves are the library's.
+// The focus moves to an element of the main window, the cards among them, through the client's
+// window.
 import type { ClientUi } from "@open-gaming-tools/steam";
 import type { HostUiPort } from "@shelveslabs/ui";
 import { isObject, memberOf, methodOf } from "./shape";
@@ -16,14 +16,15 @@ const MEMBERS = {
 type Family = keyof typeof MEMBERS;
 const FAMILIES = Object.keys(MEMBERS) as Family[];
 
-/** The client's menu and the modal stack's opener, under the names the loader's library gives
- *  them. */
+/** The loader's focus target, its table of the pad's buttons, the client's menu and the modal
+ *  stack's opener, under the names its library gives them. */
 export function libraryMembers(library: unknown): HostUiPort {
   const take = (name: string) => {
     const value = memberOf(library, name);
     return isObject(value) ? value : undefined;
   };
   return {
+    focus: { FocusTarget: take("Focusable"), buttonCodes: take("GamepadButton") },
     choice: {
       openMenu: methodOf(library, "showContextMenu"),
       ActionMenu: take("Menu"),
