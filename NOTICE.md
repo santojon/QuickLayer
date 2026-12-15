@@ -10,9 +10,8 @@ issue.
 - **[Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)**: the plugin platform
   QuickLayer runs on. The plugin reads the loader's API and UI library at run time (found in
   `src/loader.ts` and used in `src/ui.ts`, `src/pages.ts` and `src/edition.tsx`) for the Quick
-  Access panel, focus and the controller's buttons, dialogs, the statistics page's route and the
-  way to it, the file picker and the calls to its Python backend, which the loader starts.
-  Nothing of the loader is bundled.
+  Access panel, menus, dialogs, the statistics page's route, toasts and the calls to its Python
+  backend, which the loader starts. Nothing of the loader is bundled.
 
 ## Steam and SteamOS
 
@@ -23,9 +22,10 @@ plugin, not affiliated with or endorsed by Valve.
 
 ## Online services
 
-QuickLayer sends nothing anywhere: the history stays in the plugin's folder on the device, and an
-export goes to a file in the user's home folder. The only requests it makes are for game art the
-client has no local copy of, which loads from Steam's artwork CDNs.
+QuickLayer sends nothing of yours anywhere: the history stays in the plugin's folder on the
+device, and an export goes to a file in the user's home folder. It loads game art the client has
+no local copy of from Steam's artwork CDNs, and the backend asks the GitHub API for the latest
+release to tell you of a newer version.
 
 ## Dependencies
 

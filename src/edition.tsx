@@ -56,6 +56,7 @@ import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside } from "./beside";
 import { batterySource } from "./battery";
 import { lifecycleSource } from "./capture";
+import { type CardRoots, cardRoots } from "./card-roots";
 import { type EditionContext, NAME, PLUGIN_ID } from "./context";
 import { disposeEarlier, forget, keep } from "./copies";
 import { historyFiles } from "./files";
@@ -65,7 +66,6 @@ import type { Call, Loader } from "./loader";
 import { localeSource } from "./locale";
 import { ownTabOver } from "./own-tab";
 import { Cards, Panel, PanelIcon, Statistics } from "./panel";
-import { type CardRoots, cardRoots } from "./portals";
 import { menuCloser, pageOpener, statsRoute } from "./pages";
 import {
   QA_NATIVE,

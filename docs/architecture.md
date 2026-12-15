@@ -102,7 +102,7 @@ src/
 ├── updates.ts          the update check over the backend and the settings
 ├── pages.ts            the statistics page's route, opened through the client's main window
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
-├── portals.tsx         the cards' roots in the client's React DOM
+├── card-roots.ts      the cards' roots in the client's React DOM
 ├── ui.ts               the client pieces the UI library draws with, from the client first, and
 │                       the focus moved to the main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
