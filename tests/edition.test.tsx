@@ -25,8 +25,9 @@ function standIn() {
       answers[method]?.(args) ?? null,
   );
   const routes = new Map<string, unknown>();
+  const navigation = { Navigate: vi.fn(), NavigateBack: vi.fn(), CloseSideMenus: vi.fn() };
   const loader: Loader = {
-    library: {},
+    library: { Navigation: navigation },
     routerHook: {
       addRoute: (path: string, page: unknown) => routes.set(path, page),
       removeRoute: (path: string) => routes.delete(path),
@@ -46,7 +47,7 @@ function standIn() {
     SteamUIStore: { RunningApps: [] },
     App: { m_CurrentUser: { strSteamID: USER } },
   });
-  return { loader, values, routes, registered, call };
+  return { loader, values, routes, registered, navigation, call };
 }
 
 const settled = () => act(() => new Promise((done) => setTimeout(done, 10)));
@@ -119,7 +120,7 @@ describe("the edition under the loader", () => {
     expect(box.textContent).toContain("Statistics");
     expect(box.textContent).toContain("Show cards");
     expect(box.textContent).toContain("Cards' look");
-    // The cards are in the main window: without the client's way to move the focus there, no row.
+    // The D-pad's left at the panel's edge goes to the cards; the panel has no row for it.
     expect(box.textContent).not.toContain("Go to the cards");
     await act(async () => root.unmount());
   });

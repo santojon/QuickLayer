@@ -9,10 +9,12 @@ issue.
 
 - **[Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)**: the plugin platform
   QuickLayer runs on. The plugin reads the loader's API and UI library at run time (found in
-  `src/loader.ts` and used in `src/ui.ts`, `src/pages.ts` and `src/edition.tsx`) for the Quick
-  Access panel, menus, dialogs, the statistics page's route, toasts and the calls to its Python
-  backend, which the loader starts, and for the focus target and the controller's button table
-  while the client has none mounted. Nothing of the loader is bundled.
+  `src/loader.ts` and used in `src/ui.ts`, `src/pages.ts`, `src/portals.tsx` and
+  `src/edition.tsx`) for the Quick Access panel, menus, dialogs, the statistics page's route,
+  toasts and the calls to its Python backend, which the loader starts. Where the plugin's own way
+  gives nothing, it also stands in for the moves to the statistics page and a game's page, the
+  focus target and the controller's button table, and a component in the client's tree the cards
+  are drawn from. Nothing of the loader is bundled.
 
 ## Steam and SteamOS
 

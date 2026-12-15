@@ -10,11 +10,12 @@ import {
   useStore,
   useTranslator,
 } from "@shelveslabs/quicklayer-core/presentation";
-import { focusElement, ShNavRow, ShProvider } from "@shelveslabs/ui";
+import { focusElement, ShProvider } from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
 import { useEffect, useRef, useState } from "react";
+import { leftToCards } from "./cards-way";
 import { type EditionContext, NAME, PLUGIN_ID } from "./context";
-import type { EditionTranslate } from "./i18n/i18n";
+import { memberOf, numberOf } from "./shape";
 
 // The loader's route draws the page straight in the client's window, which has no scroller for it:
 // this one scrolls the page alone and lets its end clear the client's footer.
@@ -22,54 +23,63 @@ const NONE: UpdatesPort["state"] = createStore({ found: null });
 
 const ROOM = { boxSizing: "border-box", height: "100%", overflowY: "auto" } as const;
 
-/** The row that takes the focus over to the cards, and the place it comes back to. */
-function CardsRow({ ctx, t }: { readonly ctx: EditionContext; readonly t: EditionTranslate }) {
+const leftCode = (ctx: Pick<EditionContext, "ui">) =>
+  numberOf(memberOf(memberOf(memberOf(ctx.ui, "focus"), "buttonCodes"), "DIR_LEFT"));
+
+type CardsSide = Pick<EditionContext, "ui" | "cardsFocus" | "cardsReturn">;
+
+/** Takes the focus over to the cards, for it to come back to the control it left. */
+export function toCards(ctx: CardsSide) {
+  return (from: Element) => {
+    ctx.cardsReturn.current = () => void focusElement(ctx.ui, from);
+    if (!ctx.cardsFocus.focusCards()) ctx.cardsReturn.current = null;
+  };
+}
+
+/** The D-pad's left at the panel's edge takes the focus over to the cards. */
+function useLeftToCards(ctx: EditionContext) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ctx.cardsReturn.current = () =>
-      void focusElement(ctx.ui, box.current?.querySelector(".sh-focusable"));
+    const element = box.current;
+    if (!element) return undefined;
+    const stop = leftToCards(element, { left: () => leftCode(ctx), go: toCards(ctx) });
     return () => {
+      stop();
       ctx.cardsReturn.current = null;
     };
   }, [ctx]);
-  return (
-    <div ref={box}>
-      <ShNavRow
-        label={t("panel.cards.go")}
-        description={t("panel.cards.go-detail")}
-        onActivate={() => void ctx.cardsFocus.focusCards()}
-      />
-    </div>
-  );
+  return box;
 }
 
 export function Panel({ ctx }: { readonly ctx: EditionContext }) {
   const t = useTranslator(ctx.i18n);
   const { tag } = useStore(ctx.i18n.state);
+  const box = useLeftToCards(ctx);
   useEffect(() => ctx.readUi(), [ctx]);
   return (
     <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
-      <PanelContent
-        engine={ctx.engine}
-        lease={ctx.lease}
-        display={ctx.display}
-        settings={ctx.settings}
-        files={ctx.files}
-        reload={ctx.reload}
-        sections={ctx.sections}
-        art={ctx.art}
-        names={ctx.names}
-        clientPlaytime={ctx.clientPlaytime}
-        nativeAreas={ctx.nativeAreas}
-        tabs={ctx.tabs}
-        openStats={ctx.route && (() => ctx.route?.open())}
-        updates={ctx.updates}
-        ownTab={ctx.ownTab}
-        status={ctx.actions && ctx.movesFocus() ? <CardsRow ctx={ctx} t={t} /> : null}
-        name={NAME}
-        locale={tag}
-        t={t}
-      />
+      <div ref={box}>
+        <PanelContent
+          engine={ctx.engine}
+          lease={ctx.lease}
+          display={ctx.display}
+          settings={ctx.settings}
+          files={ctx.files}
+          reload={ctx.reload}
+          sections={ctx.sections}
+          art={ctx.art}
+          names={ctx.names}
+          clientPlaytime={ctx.clientPlaytime}
+          nativeAreas={ctx.nativeAreas}
+          tabs={ctx.tabs}
+          openStats={ctx.route && (() => ctx.route?.open())}
+          updates={ctx.updates}
+          ownTab={ctx.ownTab}
+          name={NAME}
+          locale={tag}
+          t={t}
+        />
+      </div>
     </ShProvider>
   );
 }

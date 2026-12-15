@@ -1,4 +1,5 @@
-// The statistics page, a route of the loader's router, opened through the client's main window.
+// The statistics page, a route of the loader's router, opened through the client's main window
+// and, where the window does not offer a move, through the loader's navigation.
 import type { MainWindow, WindowMove } from "@open-gaming-tools/steam";
 import { methodOf } from "./shape";
 
@@ -17,6 +18,9 @@ export type WindowMoves = Pick<MainWindow, "open" | "back" | "closeSideMenus">;
 
 type Warn = (what: string, error: unknown) => void;
 
+const unanswered = (move: WindowMove) =>
+  !move.ok && (move.reason === "not-offered" || move.reason === "no-window");
+
 function guarded(warn: Warn, what: string, run: () => unknown): void {
   try {
     run();
@@ -25,37 +29,63 @@ function guarded(warn: Warn, what: string, run: () => unknown): void {
   }
 }
 
-// One move of the window's; one it refuses or cannot make is told.
-function mover(warn: Warn, what: string, own: () => WindowMove) {
+// One move: the window's first, the loader's when the window has none to offer.
+function moved(own: () => WindowMove, other?: () => unknown): string | undefined {
+  const move = own();
+  if (move.ok) return undefined;
+  if (!unanswered(move) || !other) return move.reason;
+  other();
+  return undefined;
+}
+
+function mover(warn: Warn, what: string, own: () => WindowMove, other?: () => unknown) {
   return () =>
     guarded(warn, what, () => {
-      const move = own();
-      if (!move.ok) warn(what, move.reason);
+      const refused = moved(own, other);
+      if (refused) warn(what, refused);
     });
 }
 
-/** Opens a page of the client through its window. */
-export function pageOpener(window: WindowMoves, warn: Warn) {
-  return (path: string) => mover(warn, "the page was not opened", () => window.open(path))();
+// One of the loader's navigation calls, when it has that one.
+function loaderCall(navigation: unknown, name: string, ...args: unknown[]) {
+  const call = methodOf(navigation, name);
+  return call ? () => call(...args) : undefined;
 }
 
-/** Closes the menus over the page through the client's window. */
-export function menuCloser(window: WindowMoves, warn: Warn) {
-  return mover(warn, "the menus were not closed", () => window.closeSideMenus());
+/** Opens a page of the client: through its window, else through the loader's navigation. */
+export function pageOpener(window: WindowMoves, navigation: unknown, warn: Warn) {
+  return (path: string) =>
+    mover(
+      warn,
+      "the page was not opened",
+      () => window.open(path),
+      loaderCall(navigation, "Navigate", path),
+    )();
+}
+
+/** Closes the menus over the page: through the client's window, else the loader's navigation. */
+export function menuCloser(window: WindowMoves, navigation: unknown, warn: Warn) {
+  return mover(
+    warn,
+    "the menus were not closed",
+    () => window.closeSideMenus(),
+    loaderCall(navigation, "CloseSideMenus"),
+  );
 }
 
 /** The route, or none when the loader gives no router hook. */
 export function statsRoute(
   routerHook: unknown,
   window: WindowMoves,
+  navigation: unknown,
   warn: Warn,
 ): StatsRoute | undefined {
   const add = methodOf(routerHook, "addRoute");
   const remove = methodOf(routerHook, "removeRoute");
   if (!add || !remove) return undefined;
   // The Quick Access menu left open would cover the page.
-  const closeMenus = menuCloser(window, warn);
-  const openPage = pageOpener(window, warn);
+  const closeMenus = menuCloser(window, navigation, warn);
+  const openPage = pageOpener(window, navigation, warn);
   let game: number | undefined;
   return {
     register(page) {
@@ -72,6 +102,11 @@ export function statsRoute(
       game = undefined;
       return shown;
     },
-    back: mover(warn, "the page was not left", () => window.back()),
+    back: mover(
+      warn,
+      "the page was not left",
+      () => window.back(),
+      loaderCall(navigation, "NavigateBack"),
+    ),
   };
 }

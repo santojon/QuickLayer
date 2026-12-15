@@ -56,10 +56,8 @@ export interface EditionContext {
   readonly tabs?: TabSections;
   /** Which of the panel's sections are open, kept on this device. */
   readonly sections: ShSectionMemory;
-  /** The way in to the cards, from the panel's row. */
+  /** The way in to the cards, from the panel's left edge. */
   readonly cardsFocus: CardsFocus;
-  /** Whether the client's controller focus can be moved to the cards now. */
-  readonly movesFocus: () => boolean;
   /** Where the focus goes back to when it leaves the cards; set by the panel while drawn. */
   readonly cardsReturn: { current: (() => void) | null };
   readonly actions?: CardActions;

@@ -44,5 +44,5 @@ menu with **See in QuickLayer**, **Game page**, **Play** (or **Back to the
 game** for the one running) and **Hide from the cards**. A hidden game is
 listed at the end of the **Cards** section, with **Show** to bring it back.
 
-Where the client can move the focus beside the menu, **Go to the cards** in the
-panel takes it to the first card; right or B gives it back to the menu.
+Left on the D-pad, from a control at the panel's left edge, takes the focus to
+the first card; right at the cards' edge or B gives it back to that control.

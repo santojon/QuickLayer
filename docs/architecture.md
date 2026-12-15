@@ -100,12 +100,14 @@ src/
 ├── actions.ts          what a card does
 ├── own-tab.ts          the panel again, in a tab of its own in the Quick Access strip
 ├── updates.ts          the update check over the backend and the settings
-├── pages.ts            the statistics page's route, opened through the client's main window
+├── pages.ts            the statistics page's route, opened through the client's main window or
+│                       the loader's navigation
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
-├── card-roots.ts      the cards' roots in the client's React DOM
+├── portals.tsx         the cards' roots: the client's own, or a portal from the loader's tree
 ├── ui.ts               the client pieces the UI library draws with, from the client first, and
 │                       the focus moved to the main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
+├── cards-way.ts        the D-pad's left at the panel's edge, over to the cards
 ├── context.ts          what the views are handed
 ├── shape.ts            reads of values whose shape is not known
 └── i18n/               the plugin's catalogs joined with the core's
@@ -138,7 +140,8 @@ carries no copy.
 ## The cards beside the menu
 
 The cards are the core's arrangement, drawn in an element of the plugin's own in the client's
-main window, with a root of the client's React DOM; where it makes none, no cards are drawn.
+main window, with a root of the client's React DOM where it makes them. Where it makes none, the
+cards are a portal into the element, drawn from a component the loader keeps in the client's tree.
 Where the Quick Access menu's box lies comes from the same package's places, which follow the menu
 when the client makes it after the plugin loads or makes it anew. An element the client took out of
 the page with a window made again is drawn anew, and the cards that fail to draw are drawn once

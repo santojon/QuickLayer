@@ -56,7 +56,6 @@ import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside } from "./beside";
 import { batterySource } from "./battery";
 import { lifecycleSource } from "./capture";
-import { type CardRoots, cardRoots } from "./card-roots";
 import { type EditionContext, NAME, PLUGIN_ID } from "./context";
 import { disposeEarlier, forget, keep } from "./copies";
 import { historyFiles } from "./files";
@@ -66,6 +65,7 @@ import type { Call, Loader } from "./loader";
 import { localeSource } from "./locale";
 import { ownTabOver } from "./own-tab";
 import { Cards, Panel, PanelIcon, Statistics } from "./panel";
+import { type CardRoots, cardRoots } from "./portals";
 import { menuCloser, pageOpener, statsRoute } from "./pages";
 import {
   QA_NATIVE,
@@ -77,6 +77,7 @@ import {
 } from "./qa";
 import { panelSettings, type Settings, settingsOver } from "./settings";
 import { toastNotices, toastUpdates } from "./notices";
+import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
 import { tabSectionsPort } from "./tab-sections";
 import { type Updates, updatesOver } from "./updates";
@@ -162,7 +163,8 @@ function contextOf(
   const engine = shared.engine;
   const i18n = createI18n({ source: qaLocale(localeSource(scope)), catalogs: CATALOGS });
   const device = folderOf(call, "panel");
-  const route = statsRoute(loader.routerHook, main, warn);
+  const navigation = memberOf(loader.library, "Navigation");
+  const route = statsRoute(loader.routerHook, main, navigation, warn);
   const cardsReturn: EditionContext["cardsReturn"] = { current: null };
   const ctx: EditionContext = {
     engine,
@@ -188,15 +190,14 @@ function contextOf(
     nativeAreas: NATIVE_AREAS,
     sections: panelSections(device, (error) => warn("the panel's sections", error)),
     cardsFocus: createCardsFocus(),
-    movesFocus: () => main.report().focus,
     cardsReturn,
     actions: cardActions({
       engine,
       settings: settings.port,
       openApp: (appId) => main.openApp(appId),
       launch: (appId) => lifecycle.launch(appId),
-      openPage: pageOpener(main, warn),
-      closeSideMenus: menuCloser(main, warn),
+      openPage: pageOpener(main, navigation, warn),
+      closeSideMenus: menuCloser(main, navigation, warn),
       openStats: (game) => route?.open(game),
       onLeave: () => cardsReturn.current?.(),
       warn,
@@ -302,7 +303,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
   ui.read();
   const images = storeImages();
   const clientReact = createClientReact({ global: scope });
-  const roots = cardRoots(() => bindClientReact(clientReact));
+  const roots = cardRoots(loader.routerHook, () => bindClientReact(clientReact), warn);
   const places = createClientPlaces({ pluginRoot: isShRoot });
   const plain = contextOf(loader, scope, settings, ui, images, client);
   const sections = tabsOf(plain, places, roots, react);
@@ -330,6 +331,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     cardsOf(ctx, client.main, places, roots),
     sections.stop,
     ownTab.follow(),
+    roots.stop,
     whenOnline(scope, () => ctx.art.online()),
     () => updating(),
     () => ctx.art.dispose(),
