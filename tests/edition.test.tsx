@@ -25,9 +25,8 @@ function standIn() {
       answers[method]?.(args) ?? null,
   );
   const routes = new Map<string, unknown>();
-  const navigation = { Navigate: vi.fn(), NavigateBack: vi.fn(), CloseSideMenus: vi.fn() };
   const loader: Loader = {
-    library: { Navigation: navigation },
+    library: {},
     routerHook: {
       addRoute: (path: string, page: unknown) => routes.set(path, page),
       removeRoute: (path: string) => routes.delete(path),
@@ -47,7 +46,7 @@ function standIn() {
     SteamUIStore: { RunningApps: [] },
     App: { m_CurrentUser: { strSteamID: USER } },
   });
-  return { loader, values, routes, registered, navigation, call };
+  return { loader, values, routes, registered, call };
 }
 
 const settled = () => act(() => new Promise((done) => setTimeout(done, 10)));

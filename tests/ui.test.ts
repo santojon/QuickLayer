@@ -4,9 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { editionUi } from "../src/ui";
 
 const clientTarget = () => null;
-const libraryTarget = () => null;
 const library = {
-  Focusable: libraryTarget,
+  Focusable: () => null,
   GamepadButton: { OK: 1 },
   showContextMenu: vi.fn(),
   Menu: () => null,
@@ -44,12 +43,21 @@ function mountedWith(map: Partial<ClientUiMap>) {
 
 describe("the pieces the UI library draws with", () => {
   it("takes the client's mounted members first and the loader's last", () => {
-    const { mounted } = mountedWith({ focus: { FocusTarget: clientTarget } });
+    const { mounted } = mountedWith({
+      focus: { FocusTarget: clientTarget, buttonCodes: { OK: 2 } },
+    });
     const ui = editionUi(mounted, library, vi.fn());
     expect(ui.port.focus?.FocusTarget).toBe(clientTarget);
-    expect(ui.port.focus?.buttonCodes).toEqual({ OK: 1 });
+    expect(ui.port.focus?.buttonCodes).toEqual({ OK: 2 });
     expect(ui.port.choice?.ActionMenu).toBe(library.Menu);
     expect(typeof ui.port.dialogs?.open).toBe("function");
+  });
+
+  it("takes no focus member from the loader's library", () => {
+    const { mounted } = mountedWith({});
+    const { focus } = editionUi(mounted, library, vi.fn()).port;
+    expect(focus?.FocusTarget).toBeUndefined();
+    expect(focus?.buttonCodes).toBeUndefined();
   });
 
   it("leaves the confirmation to the library's own dialog", () => {
@@ -61,7 +69,7 @@ describe("the pieces the UI library draws with", () => {
     const { mounted, change } = mountedWith({});
     const ui = editionUi(mounted, library, vi.fn());
     const port = ui.port;
-    expect(port.focus?.FocusTarget).toBe(libraryTarget);
+    expect(port.focus?.FocusTarget).toBeUndefined();
     change({ focus: { FocusTarget: clientTarget } });
     expect(ui.port).toBe(port);
     expect(port.focus?.FocusTarget).toBe(clientTarget);

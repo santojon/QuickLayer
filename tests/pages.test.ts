@@ -15,35 +15,32 @@ const moves = (answer: WindowMove = took) => ({
 });
 
 const hooked = () => ({ addRoute: vi.fn(), removeRoute: vi.fn() });
-const navigation = () => ({ Navigate: vi.fn(), CloseSideMenus: vi.fn(), NavigateBack: vi.fn() });
 
 describe("the statistics route", () => {
   it("is none without the router hook", () => {
-    expect(statsRoute(undefined, moves(), navigation(), vi.fn())).toBeUndefined();
+    expect(statsRoute(undefined, moves(), vi.fn())).toBeUndefined();
   });
 
   it("registers and removes its page", () => {
     const hook = hooked();
     const page = () => null;
-    statsRoute(hook, moves(), {}, vi.fn())?.register(page)();
+    statsRoute(hook, moves(), vi.fn())?.register(page)();
     expect(hook.addRoute).toHaveBeenCalledWith(STATS_PATH, page);
     expect(hook.removeRoute).toHaveBeenCalledWith(STATS_PATH);
   });
 
   it("opens and leaves the page through the client's window, with the menus closed first", () => {
     const window = moves();
-    const loader = navigation();
-    const route = statsRoute(hooked(), window, loader, vi.fn());
+    const route = statsRoute(hooked(), window, vi.fn());
     route?.open();
     route?.back();
     expect(window.closeSideMenus).toHaveBeenCalledBefore(window.open);
     expect(window.open).toHaveBeenCalledWith(STATS_PATH);
     expect(window.back).toHaveBeenCalledOnce();
-    expect(Object.values(loader).every((call) => call.mock.calls.length === 0)).toBe(true);
   });
 
   it("keeps the game it opened on for the page to read once", () => {
-    const route = statsRoute(hooked(), moves(), navigation(), vi.fn());
+    const route = statsRoute(hooked(), moves(), vi.fn());
     route?.open(42);
     expect(route?.takeGame()).toBe(42);
     expect(route?.takeGame()).toBeUndefined();
@@ -51,24 +48,18 @@ describe("the statistics route", () => {
     expect(route?.takeGame()).toBeUndefined();
   });
 
-  it("asks the loader's navigation when the window offers no move", () => {
-    for (const reason of ["not-offered", "no-window"] as const) {
-      const loader = navigation();
-      const route = statsRoute(hooked(), moves(without(reason)), loader, vi.fn());
+  it("warns of each move the window does not make", () => {
+    for (const reason of ["not-offered", "no-window", "refused"] as const) {
+      const warn = vi.fn();
+      const route = statsRoute(hooked(), moves(without(reason)), warn);
       route?.open();
       route?.back();
-      expect(loader.CloseSideMenus).toHaveBeenCalledBefore(loader.Navigate);
-      expect(loader.Navigate).toHaveBeenCalledWith(STATS_PATH);
-      expect(loader.NavigateBack).toHaveBeenCalledOnce();
+      expect(warn.mock.calls).toEqual([
+        ["the menus were not closed", reason],
+        ["the page was not opened", reason],
+        ["the page was not left", reason],
+      ]);
     }
-  });
-
-  it("warns when the client refuses a move, without asking the loader", () => {
-    const warn = vi.fn();
-    const loader = navigation();
-    statsRoute(hooked(), moves(without("refused")), loader, warn)?.open();
-    expect(warn).toHaveBeenCalledWith("the page was not opened", "refused");
-    expect(loader.Navigate).not.toHaveBeenCalled();
   });
 
   it("warns and goes on when the router throws", () => {
@@ -79,21 +70,24 @@ describe("the statistics route", () => {
       },
       removeRoute: vi.fn(),
     };
-    const route = statsRoute(hook, moves(), {}, warn);
+    const route = statsRoute(hook, moves(), warn);
     expect(() => route?.register(() => null)).not.toThrow();
     expect(warn).toHaveBeenCalledWith("the page was not registered", expect.any(Error));
   });
 });
 
 describe("a game's page", () => {
-  it("opens through the window, else through the loader's navigation", () => {
+  it("opens through the window, and the menus close through it", () => {
     const window = moves();
-    pageOpener(window, navigation(), vi.fn())("/library/app/7");
+    pageOpener(window, vi.fn())("/library/app/7");
+    menuCloser(window, vi.fn())();
     expect(window.open).toHaveBeenCalledWith("/library/app/7");
-    const loader = navigation();
-    pageOpener(moves(without("not-offered")), loader, vi.fn())("/library/app/7");
-    menuCloser(moves(without("no-window")), loader, vi.fn())();
-    expect(loader.Navigate).toHaveBeenCalledWith("/library/app/7");
-    expect(loader.CloseSideMenus).toHaveBeenCalledOnce();
+    expect(window.closeSideMenus).toHaveBeenCalledOnce();
+  });
+
+  it("is told as not opened where the window makes no move", () => {
+    const warn = vi.fn();
+    pageOpener(moves(without("not-offered")), warn)("/library/app/7");
+    expect(warn).toHaveBeenCalledWith("the page was not opened", "not-offered");
   });
 });

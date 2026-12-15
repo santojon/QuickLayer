@@ -77,7 +77,6 @@ import {
 } from "./qa";
 import { panelSettings, type Settings, settingsOver } from "./settings";
 import { toastNotices, toastUpdates } from "./notices";
-import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
 import { tabSectionsPort } from "./tab-sections";
 import { type Updates, updatesOver } from "./updates";
@@ -163,8 +162,7 @@ function contextOf(
   const engine = shared.engine;
   const i18n = createI18n({ source: qaLocale(localeSource(scope)), catalogs: CATALOGS });
   const device = folderOf(call, "panel");
-  const navigation = memberOf(loader.library, "Navigation");
-  const route = statsRoute(loader.routerHook, main, navigation, warn);
+  const route = statsRoute(loader.routerHook, main, warn);
   const cardsReturn: EditionContext["cardsReturn"] = { current: null };
   const ctx: EditionContext = {
     engine,
@@ -197,8 +195,8 @@ function contextOf(
       settings: settings.port,
       openApp: (appId) => main.openApp(appId),
       launch: (appId) => lifecycle.launch(appId),
-      openPage: pageOpener(main, navigation, warn),
-      closeSideMenus: menuCloser(main, navigation, warn),
+      openPage: pageOpener(main, warn),
+      closeSideMenus: menuCloser(main, warn),
       openStats: (game) => route?.open(game),
       onLeave: () => cardsReturn.current?.(),
       warn,
@@ -304,7 +302,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
   ui.read();
   const images = storeImages();
   const clientReact = createClientReact({ global: scope });
-  const roots = cardRoots(loader.routerHook, () => bindClientReact(clientReact), warn);
+  const roots = cardRoots(() => bindClientReact(clientReact));
   const places = createClientPlaces({ pluginRoot: isShRoot });
   const plain = contextOf(loader, scope, settings, ui, images, client);
   const sections = tabsOf(plain, places, roots, react);
@@ -332,7 +330,6 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     cardsOf(ctx, client.main, places, roots),
     sections.stop,
     ownTab.follow(),
-    roots.stop,
     whenOnline(scope, () => ctx.art.online()),
     () => updating(),
     () => ctx.art.dispose(),
