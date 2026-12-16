@@ -44,6 +44,7 @@ import {
   DEFAULT_SETTINGS,
   displayOptions,
   nativeTabSections,
+  PanelTitle,
   panelSections,
 } from "@shelveslabs/quicklayer-core/presentation";
 import type { ArtStore } from "@shelveslabs/data/art";
@@ -311,6 +312,11 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     content: () => ({
       icon: <PanelIcon updates={ctx.updates} />,
       label: NAME,
+      title: (
+        <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
+          <PanelTitle name={NAME} />
+        </ShProvider>
+      ),
       panel: <Panel ctx={ctx} />,
     }),
     tell,
