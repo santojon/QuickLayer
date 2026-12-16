@@ -115,7 +115,6 @@ describe("the sections in the client's tabs", () => {
       state: createStore({ capture: "on" }),
       current: () => null,
       summary: vi.fn(),
-      historyView: vi.fn(),
       setPaused: vi.fn(),
     } as never;
     const tabs = nativeTabSections({

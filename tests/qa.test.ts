@@ -66,7 +66,7 @@ describe("the screenshots' QA build", () => {
     });
     for (const area of ["performance", "quick-settings"] as const)
       expect(nativeAreaOn(values, area), area).toBe(true);
-    expect(nativeAreaOn(values, "notifications")).toBe(false);
+    expect(values).not.toHaveProperty("nativeNotifications");
   });
 
   it("follows the client's language unless the build forces one", () => {

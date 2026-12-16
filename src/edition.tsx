@@ -246,7 +246,6 @@ function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, rea
     ui: ctx.ui,
     css: libraryCss,
     names: ctx.names,
-    openStats: ctx.route && (() => ctx.route?.open()),
     onError: (where, error) => warn(`the ${where} section`, error),
   });
   return {
