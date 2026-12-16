@@ -278,6 +278,7 @@ function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, rea
     ui: ctx.ui,
     css: libraryCss,
     names: ctx.names,
+    art: ctx.art,
     onError: (where, error) => warn(`the ${where} section`, error),
   });
   return {

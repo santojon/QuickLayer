@@ -3,8 +3,8 @@
 With native integrations on, QuickLayer places a section of its own in two of
 the client's Quick Access tabs:
 
-- **Performance**: the game running now, its session and today's time, only
-  while a game runs.
+- **Performance**: the game in play with its icon, its session and today's
+  time, only while a game is open.
 - **Quick Settings**: **Pause capture**.
 
 Each tab keeps every control of its own.
