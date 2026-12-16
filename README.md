@@ -138,8 +138,6 @@ the device and sends nothing about you or your play.
   first one stops.
 - A long session, a low battery, a session's summary and a failed save can
   show as the client's own notifications, each one turned on by you.
-- Where the client can move the focus beside the menu, **Go to the cards** in
-  the panel takes it to the cards; right or B comes back.
 - With **Check for updates** on, the panel's icon and a notification say when
   a newer QuickLayer is out, on the beta channel too if you choose it.
 - English and Brazilian Portuguese, following the client's language.

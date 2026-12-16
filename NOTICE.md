@@ -12,9 +12,10 @@ issue.
   `src/loader.ts` and used in `src/ui.ts`, `src/pages.ts`, `src/portals.tsx` and
   `src/edition.tsx`) for the Quick Access panel, menus, dialogs, the statistics page's route,
   toasts and the calls to its Python backend, which the loader starts. Where the plugin's own way
-  gives nothing, it also stands in for the moves to the statistics page and a game's page, the
-  focus target and the controller's button table, and a component in the client's tree the cards
-  are drawn from. Nothing of the loader is bundled.
+  gives nothing, the loader stands in for it: its navigation moves to the statistics page and a
+  game's page, leaves a page and closes the side menus; its library gives the focus target and
+  the controller's button table; and its component in the client's tree draws the cards and the
+  sections in the Quick Access tabs. Nothing of the loader is bundled.
 
 ## Steam and SteamOS
 

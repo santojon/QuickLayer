@@ -103,7 +103,8 @@ src/
 ├── pages.ts            the statistics page's route, opened through the client's main window or
 │                       the loader's navigation
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
-├── portals.tsx         the cards' roots: the client's own, or a portal from the loader's tree
+├── portals.tsx         the roots of the cards and of the tab sections: the client's own, or a
+│                       portal drawn by a component the loader keeps in the client's tree
 ├── ui.ts               the client pieces the UI library draws with, from the client first, and
 │                       the focus moved to the main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
@@ -141,6 +142,7 @@ carries no copy.
 The cards are the core's arrangement, drawn in an element of the plugin's own in the client's
 main window, with a root of the client's React DOM where it makes them. Where it makes none, the
 cards are a portal into the element, drawn from a component the loader keeps in the client's tree.
+The sections in the client's Quick Access tabs draw through the same roots.
 Where the Quick Access menu's box lies comes from the same package's places, which follow the menu
 when the client makes it after the plugin loads or makes it anew. An element the client took out of
 the page with a window made again is drawn anew, and the cards that fail to draw are drawn once
