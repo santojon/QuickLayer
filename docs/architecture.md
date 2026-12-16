@@ -107,7 +107,6 @@ src/
 ├── ui.ts               the client pieces the UI library draws with, from the client first, and
 │                       the focus moved to the main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
-├── cards-way.ts        the D-pad's left at the panel's edge, over to the cards
 ├── context.ts          what the views are handed
 ├── shape.ts            reads of values whose shape is not known
 └── i18n/               the plugin's catalogs joined with the core's

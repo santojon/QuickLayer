@@ -120,7 +120,7 @@ describe("the edition under the loader", () => {
     expect(box.textContent).toContain("Statistics");
     expect(box.textContent).toContain("Show cards");
     expect(box.textContent).toContain("Cards' look");
-    // The D-pad's left at the panel's edge goes to the cards; the panel has no row for it.
+    // The cards are not reached from the panel by the controller.
     expect(box.textContent).not.toContain("Go to the cards");
     await act(async () => root.unmount());
   });

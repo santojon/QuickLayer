@@ -91,7 +91,6 @@ export function simulate(options: SimulationOptions): Simulation {
     nativeAreas: [],
     sections: panelSections(),
     cardsFocus: createCardsFocus(),
-    cardsReturn: { current: null },
   };
   const off = settings.port.subscribe((values) => {
     engine.updateSettings(engineSettings(values));

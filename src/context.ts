@@ -56,10 +56,7 @@ export interface EditionContext {
   readonly tabs?: TabSections;
   /** Which of the panel's sections are open, kept on this device. */
   readonly sections: ShSectionMemory;
-  /** The way in to the cards, from the panel's left edge. */
   readonly cardsFocus: CardsFocus;
-  /** Where the focus goes back to when it leaves the cards; set by the panel while drawn. */
-  readonly cardsReturn: { current: (() => void) | null };
   readonly actions?: CardActions;
   readonly updates?: Updates;
   /** QuickLayer's own tab in the Quick Access strip, where the client lets it in. */

@@ -165,7 +165,6 @@ function contextOf(
   const device = folderOf(call, "panel");
   const navigation = memberOf(loader.library, "Navigation");
   const route = statsRoute(loader.routerHook, main, navigation, warn);
-  const cardsReturn: EditionContext["cardsReturn"] = { current: null };
   const ctx: EditionContext = {
     engine,
     i18n,
@@ -190,7 +189,6 @@ function contextOf(
     nativeAreas: NATIVE_AREAS,
     sections: panelSections(device, (error) => warn("the panel's sections", error)),
     cardsFocus: createCardsFocus(),
-    cardsReturn,
     actions: cardActions({
       engine,
       settings: settings.port,
@@ -199,7 +197,7 @@ function contextOf(
       openPage: pageOpener(main, navigation, warn),
       closeSideMenus: menuCloser(main, navigation, warn),
       openStats: (game) => route?.open(game),
-      onLeave: () => cardsReturn.current?.(),
+      onLeave: () => undefined,
       warn,
     }),
     updates: __QL_QA__
