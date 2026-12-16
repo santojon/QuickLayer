@@ -56,8 +56,8 @@ const nodeOf = (content: unknown) =>
     ? createElement(Given, { give: content as () => unknown })
     : content;
 
-/** Draws a section's title above its content. */
-export type SectionFrame = (label: string, body: unknown) => unknown;
+/** Draws a section's title above its content, as the section's tab wants it. */
+export type SectionFrame = (label: string, body: unknown, tab: QamTab) => unknown;
 
 function placed(
   sections: QuickAccessSections,
@@ -67,7 +67,7 @@ function placed(
   const { tab, anchor, order, label } = section;
   let live = true;
   const draw = (content: unknown) =>
-    sections.draw(tab, anchor, frame(label, nodeOf(content)), { order });
+    sections.draw(tab, anchor, frame(label, nodeOf(content), tab), { order });
   draw(section.content);
   return {
     update(content) {

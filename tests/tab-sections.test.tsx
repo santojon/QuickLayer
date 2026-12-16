@@ -69,7 +69,7 @@ describe("the sections in the client's tabs", () => {
 
   it("frames each drawing with the section's title", () => {
     const c = client(() => true);
-    const frame = (label: string, body: unknown) => ({ label, body });
+    const frame = (label: string, body: unknown, tab: QamTab) => ({ label, body, tab });
     const port = tabSectionsPort(c.sections, TABS, frame);
     const handle = port.add({
       id: "a",
@@ -80,8 +80,8 @@ describe("the sections in the client's tabs", () => {
     });
     handle.update("more");
     expect(c.draws.map((draw) => draw[2])).toEqual([
-      { label: "QuickLayer", body: "rows" },
-      { label: "QuickLayer", body: "more" },
+      { label: "QuickLayer", body: "rows", tab: "notifications" },
+      { label: "QuickLayer", body: "more", tab: "notifications" },
     ]);
   });
 

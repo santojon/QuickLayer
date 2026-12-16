@@ -28,6 +28,7 @@ import {
   type LeaseState,
   leasedSource,
   memoryKeyValue,
+  type QamTab,
   type SharedEngine,
   sharedEngine,
   sharedLease,
@@ -50,7 +51,7 @@ import {
 import type { ArtStore } from "@shelveslabs/data/art";
 import { isShRoot, ShProvider, ShSection, type ShSettingsSnapshot } from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { cardActions } from "./actions";
 import { accountSource } from "./account";
 import { artSource, clientPlaytime, gameNames } from "./art";
@@ -219,20 +220,50 @@ function followSettings(ctx: EditionContext, values: ShSettingsSnapshot): void {
   ctx.display.updateDeclared(displayOptions(values));
 }
 
+// In Quick Settings the name is small, in the look of the client's group headings, as Deck
+// Shelves draws its own there.
+const SMALL_TITLE: CSSProperties = {
+  padding: "12px 16px 6px",
+  fontSize: 13,
+  fontWeight: 700,
+  letterSpacing: "0.08em",
+  textTransform: "uppercase",
+  color: "rgba(255, 255, 255, 0.8)",
+};
+
+function SmallTitled(props: { label: string; children: ReactNode }) {
+  return (
+    <section aria-label={props.label}>
+      <div style={SMALL_TITLE}>{props.label}</div>
+      {props.children}
+    </section>
+  );
+}
+
 // A section's title, as the client's tabs draw their own above their rows.
-function Titled(props: { ui: EditionContext["ui"]; label: string; children: ReactNode }) {
+function Titled(props: {
+  ui: EditionContext["ui"];
+  label: string;
+  tab: QamTab;
+  children: ReactNode;
+}) {
+  const Frame = props.tab === "quick-settings" ? SmallTitled : TitledSection;
   return (
     <ShProvider pluginId={PLUGIN_ID} ui={props.ui} surface="qam" css={libraryCss}>
-      <ShSection title={props.label}>{props.children}</ShSection>
+      <Frame label={props.label}>{props.children}</Frame>
     </ShProvider>
   );
+}
+
+function TitledSection(props: { label: string; children: ReactNode }) {
+  return <ShSection title={props.label}>{props.children}</ShSection>;
 }
 
 // The sections in the client's own tabs, drawn through the same roots as the cards.
 function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, react: unknown) {
   const sections = createQuickAccessSections({ places, react, root: roots.rootIn });
-  const frame = (label: string, body: unknown) => (
-    <Titled ui={ctx.ui} label={label}>
+  const frame = (label: string, body: unknown, tab: QamTab) => (
+    <Titled ui={ctx.ui} label={label} tab={tab}>
       {body as ReactNode}
     </Titled>
   );
