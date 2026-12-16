@@ -146,15 +146,13 @@ the device and sends nothing about you or your play.
   <img src="assets/screenshots/panel.png" alt="QuickLayer's Quick Access panel" width="320">
 </p>
 
-With native integrations on, three of the client's own Quick Access tabs can
-get a section, each turned on by you: Performance shows the running game with
-its session and today's time, only while a game runs; Notifications the last
-session's summary, a way to the statistics and the notification switches; and
-Quick Settings a switch to pause capture.
+With native integrations on, two of the client's own Quick Access tabs can get
+a section, each turned on by you: Performance shows the running game with its
+session and today's time, only while a game runs, and Quick Settings a switch to
+pause capture.
 
 <p align="center">
   <img src="assets/screenshots/native-performance.png" alt="QuickLayer's section in the client's Performance tab" width="260">
-  <img src="assets/screenshots/native-notifications.png" alt="QuickLayer's section in the client's Notifications tab" width="260">
   <img src="assets/screenshots/native-quick-settings.png" alt="QuickLayer's section in the client's Quick Settings tab" width="260">
 </p>
 

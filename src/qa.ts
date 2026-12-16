@@ -32,9 +32,8 @@ export const QA_NATIVE: boolean = __QL_QA_NATIVE__;
 const NATIVE_ON = {
   nativeIntegrations: true,
   nativePerformance: true,
-  nativeNotifications: true,
   nativeQuickSettings: true,
-  nativeConsent: "performance,notifications,quick-settings",
+  nativeConsent: "performance,quick-settings",
 };
 
 /** Turns the sections in the client's tabs on, in the settings this build keeps in memory. */

@@ -15,6 +15,12 @@ import { createElement } from "react";
 
 const ANCHORS: readonly QamSectionAnchor[] = ["top", "after-overlay-level", "end"];
 
+// A tab the edition does not follow offers nothing, whatever the client draws in it.
+const NOTHING: QamAnchors = {
+  anchors: [],
+  reasons: Object.fromEntries(ANCHORS.map((anchor) => [anchor, "unsupported"])),
+};
+
 // What each miss means for the panel; null for a place whose tab is not drawn yet.
 const REASONS: Readonly<Record<QuickAccessSectionMiss, QamAnchorReason | null>> = {
   "not-read": null,
@@ -81,14 +87,15 @@ export function tabSectionsPort(
   tabs: readonly QamTab[],
   frame: SectionFrame = (_, body) => body,
 ): TabSectionsPort {
+  const anchors = (tab: QamTab) => (tabs.includes(tab) ? anchorsOf(sections, tab) : NOTHING);
   return {
-    anchors: (tab) => anchorsOf(sections, tab),
+    anchors,
     onChange: (listener) =>
       sections.subscribe(() => {
         for (const tab of tabs) listener(tab, anchorsOf(sections, tab));
       }),
     add(section) {
-      if (!anchorsOf(sections, section.tab).anchors.includes(section.anchor))
+      if (!anchors(section.tab).anchors.includes(section.anchor))
         throw new Error(`the ${section.tab} tab does not offer ${section.anchor}`);
       return placed(sections, section, frame);
     },

@@ -96,6 +96,18 @@ describe("the sections in the client's tabs", () => {
     expect(heard.mock.calls.map(([tab]) => tab)).toEqual(TABS);
   });
 
+  it("offers nothing on a tab it does not follow", () => {
+    const c = client(() => true);
+    const port = tabSectionsPort(c.sections, ["quick-settings"]);
+    expect(port.anchors("notifications")).toEqual({
+      anchors: [],
+      reasons: { top: "unsupported", "after-overlay-level": "unsupported", end: "unsupported" },
+    });
+    const section = { id: "n", tab: "notifications" as const, anchor: "end" as const };
+    expect(() => port.add({ ...section, label: "", content: null })).toThrow();
+    expect(c.draws).toHaveLength(0);
+  });
+
   it("places a section only with the integrations, the area's switch and the consent on", () => {
     const c = client(() => true);
     const settings = settingsOver(memoryKeyValue(), vi.fn());

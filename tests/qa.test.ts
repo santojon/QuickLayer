@@ -55,7 +55,7 @@ describe("the sessions of a QA build", () => {
 });
 
 describe("the screenshots' QA build", () => {
-  it("turns every area of the client's tabs on and accepted", () => {
+  it("turns the edition's areas of the client's tabs on and accepted", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const values: Record<string, unknown> = {};
     qaNative({
@@ -64,8 +64,9 @@ describe("the screenshots' QA build", () => {
         return { status: "ok" };
       },
     });
-    for (const area of ["performance", "notifications", "quick-settings"] as const)
+    for (const area of ["performance", "quick-settings"] as const)
       expect(nativeAreaOn(values, area), area).toBe(true);
+    expect(nativeAreaOn(values, "notifications")).toBe(false);
   });
 
   it("follows the client's language unless the build forces one", () => {

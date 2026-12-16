@@ -1,18 +1,16 @@
 # Native integrations
 
-With native integrations on, QuickLayer places a section of its own in three of
+With native integrations on, QuickLayer places a section of its own in two of
 the client's Quick Access tabs:
 
 - **Performance**: the game running now, its session and today's time, only
   while a game runs.
-- **Notifications**: the last session's summary, a way to the statistics and
-  the notifications' switches.
 - **Quick Settings**: **Pause capture**.
 
 Each tab keeps every control of its own.
 
 <p align="center">
-  <img src="../assets/screenshots/native-notifications.png" alt="QuickLayer's section in the client's Notifications tab" width="260">
+  <img src="../assets/screenshots/native-quick-settings.png" alt="QuickLayer's section in the client's Quick Settings tab" width="260">
 </p>
 
 ## Turning them on

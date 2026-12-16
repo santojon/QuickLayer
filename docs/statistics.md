@@ -1,8 +1,7 @@
 # Statistics
 
-The statistics page opens from **Statistics** in the panel, from QuickLayer's
-section in the client's Notifications tab, and from a card, which opens it on
-that card's game.
+The statistics page opens from **Statistics** in the panel and from a card,
+which opens it on that card's game.
 
 <p align="center">
   <img src="../assets/screenshots/statistics.png" alt="The statistics page" width="380">

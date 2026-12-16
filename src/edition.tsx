@@ -96,7 +96,7 @@ export interface LoaderPlugin {
 const OWNER = "quicklayer-loader";
 
 // The client's tabs this edition places sections in; the steam package offers each tab's places.
-const NATIVE_AREAS = ["performance", "notifications", "quick-settings"] as const;
+const NATIVE_AREAS = ["performance", "quick-settings"] as const;
 
 // The own tab's name, which gives its key, and its place among the package's tabs: above Deck
 // Shelves', which takes 20.
