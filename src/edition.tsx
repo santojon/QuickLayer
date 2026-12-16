@@ -312,7 +312,6 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     content: () => ({
       icon: <PanelIcon updates={ctx.updates} />,
       label: NAME,
-      title: NAME,
       panel: <Panel ctx={ctx} />,
     }),
     tell,
