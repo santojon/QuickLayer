@@ -59,7 +59,7 @@ import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside } from "./beside";
 import { batterySource } from "./battery";
 import { lifecycleSource } from "./capture";
-import { type EditionContext, NAME, PLUGIN_ID } from "./context";
+import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
 import { disposeEarlier, forget, keep } from "./copies";
 import { historyFiles } from "./files";
 import { storeImages } from "./images";
@@ -280,6 +280,7 @@ function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, rea
     css: libraryCss,
     names: ctx.names,
     art: ctx.art,
+    openStats: statsOpener(ctx),
     onError: (where, error) => warn(`the ${where} section`, error),
   });
   return {

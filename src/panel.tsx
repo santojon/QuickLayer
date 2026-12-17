@@ -13,7 +13,7 @@ import {
 import { ShProvider } from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
 import { useEffect, useState } from "react";
-import { type EditionContext, NAME, PLUGIN_ID } from "./context";
+import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
 
 // The loader's route draws the page straight in the client's window, which has no scroller for it:
 // this one scrolls the page alone and lets its end clear the client's footer.
@@ -40,7 +40,7 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
         clientPlaytime={ctx.clientPlaytime}
         nativeAreas={ctx.nativeAreas}
         tabs={ctx.tabs}
-        openStats={ctx.route && (() => ctx.route?.open())}
+        openStats={statsOpener(ctx)}
         updates={ctx.updates}
         ownTab={ctx.ownTab}
         name={NAME}

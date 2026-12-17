@@ -62,3 +62,6 @@ export interface EditionContext {
   /** QuickLayer's own tab in the Quick Access strip, where the client lets it in. */
   readonly ownTab?: OwnTabPort;
 }
+
+/** Opens the statistics page, from the panel or from a section in the client's own tabs alike. */
+export const statsOpener = (ctx: EditionContext) => ctx.route && (() => ctx.route?.open());

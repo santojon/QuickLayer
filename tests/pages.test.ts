@@ -1,5 +1,6 @@
 import type { WindowMove } from "@open-gaming-tools/steam";
 import { describe, expect, it, vi } from "vitest";
+import { type EditionContext, statsOpener } from "../src/context";
 import { menuCloser, pageOpener, STATS_PATH, statsRoute } from "../src/pages";
 
 const took: WindowMove = { ok: true };
@@ -40,6 +41,14 @@ describe("the statistics route", () => {
     expect(window.open).toHaveBeenCalledWith(STATS_PATH);
     expect(window.back).toHaveBeenCalledOnce();
     expect(Object.values(loader).every((call) => call.mock.calls.length === 0)).toBe(true);
+  });
+
+  it("gives the panel and the client's tabs one opener, and none without the route", () => {
+    const window = moves();
+    const route = statsRoute(hooked(), window, navigation(), vi.fn());
+    statsOpener({ route } as unknown as EditionContext)?.();
+    expect(window.open).toHaveBeenCalledWith(STATS_PATH);
+    expect(statsOpener({} as EditionContext)).toBeUndefined();
   });
 
   it("keeps the game it opened on for the page to read once", () => {
