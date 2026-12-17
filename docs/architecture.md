@@ -66,7 +66,7 @@ flowchart TB
 | notices | `src/notices.ts`, `src/loader.ts` | the core's notices and the update notice on the first toaster lent: the entry's object, the connected one, then the library's; with none, only the log |
 | `TabSectionsPort` | `src/tab-sections.ts` | the places in the client's Performance and Quick Settings tabs, from `@open-gaming-tools/steam`'s Quick Access sections, and the sections drawn there |
 | `CardActions` | `src/actions.ts` | what a card does: the statistics, the game's page and its start through the client's own calls (else the page by its path), back to the running game, leaving the game out |
-| `OwnTabPort` | `src/own-tab.ts` | QuickLayer's own tab in the Quick Access strip, from `@open-gaming-tools/steam`, while the panel's switch is on; offered once the client's tabs are found |
+| `OwnTabPort` | `src/own-tab.ts` | QuickLayer's own tab in the Quick Access strip, from `@open-gaming-tools/steam`, while the panel's switch is on, once the client's Quick Access strip is drawn |
 | `UpdatesPort` | `src/updates.ts` | a newer release, through the backend, and the version dismissed on this device |
 | `KeyValue` (device) | `src/storage.ts` | the panel's open sections and the dismissed version, in the backend's `panel` folder |
 | `Clock`, `Scheduler` | the core's `systemClock`, `systemScheduler` | the time and the one timer |
@@ -143,12 +143,11 @@ The cards are the core's arrangement, drawn in an element of the plugin's own in
 main window, with a root of the client's React DOM where it makes them. Where it makes none, the
 cards are a portal into the element, drawn from a component the loader keeps in the client's tree.
 The sections in the client's Quick Access tabs draw through the same roots.
-Where the Quick Access menu's box lies comes from the same package's places, which follow the menu
-when the client makes it after the plugin loads or makes it anew. An element the client took out of
+Where the Quick Access menu lies comes from the same package's places, which follow the menu
+whenever the client makes it, after the plugin loads or anew. An element the client took out of
 the page with a window made again is drawn anew, and the cards that fail to draw are drawn once
 more before they give up. Each time the cards are taken away, a debug line in the client's console
-says why. The box's style and class, its size and the menu window's visibility tell when the menu
-opens, closes or changes width.
+says why. The cards follow the menu as it opens, closes or changes width.
 
 The cards show only while the menu is open and narrow, in the area left of the menu, between the
 client's top and bottom bars; the stack sits against the menu at the top. Their sizes and colours
