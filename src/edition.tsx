@@ -10,6 +10,7 @@ import {
   createClientReact,
   createClientUi,
   createMainWindow,
+  createOnScreenKeyboard,
   createQuickAccessSections,
   createQuickAccessTab,
   type AppLifecycle,
@@ -324,11 +325,13 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     main: createMainWindow({ global: scope }),
     lifecycle: createAppLifecycle({ global: scope }),
   };
+  const keyboard = createOnScreenKeyboard({ global: scope });
   const ui = editionUi(
     createClientUi({ react, pluginRoot: isShRoot }),
     loader.library,
     warn,
     (element) => client.main.focusOn(element).ok,
+    { open: (field, input) => keyboard.open(field, input) },
   );
   ui.read();
   const images = storeImages();

@@ -9,7 +9,7 @@ import { isObject, memberOf, methodOf } from "./shape";
 
 const MEMBERS = {
   focus: ["FocusTarget", "buttonCodes"],
-  choice: ["openMenu", "ActionMenu", "ActionMenuItem"],
+  choice: ["openMenu", "ActionMenu", "ActionMenuItem", "ActionMenuBranch", "ActionMenuLine"],
   dialogs: ["open"],
 } as const;
 
@@ -29,6 +29,8 @@ export function libraryMembers(library: unknown): HostUiPort {
       openMenu: methodOf(library, "showContextMenu"),
       ActionMenu: take("Menu"),
       ActionMenuItem: take("MenuItem"),
+      ActionMenuBranch: take("MenuGroup"),
+      ActionMenuLine: take("MenuSeparator"),
     },
     dialogs: { open: methodOf(library, "showModal") },
   };
@@ -50,16 +52,18 @@ export interface EditionUi {
   stop(): void;
 }
 
-/** The port over the client's mounted members and the loader's library, in that order. */
+/** The port over the client's mounted members and the loader's library, in that order, with the
+ *  client's on-screen keyboard. */
 export function editionUi(
   mounted: ClientUi,
   library: unknown,
   warn: (what: string, error?: unknown) => void,
   moveTo?: (element: Element) => boolean,
+  keyboard?: HostUiPort["keyboard"],
 ): EditionUi {
   const lent = libraryMembers(library);
   const failed = new Set<string>();
-  const port: Record<string, unknown> = {};
+  const port: Record<string, unknown> = { keyboard };
   const refresh = () => {
     const sources = [mounted.map as HostUiPort, lent];
     for (const family of FAMILIES) port[family] = familyOf(family, sources, failed);

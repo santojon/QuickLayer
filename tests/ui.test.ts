@@ -11,6 +11,8 @@ const library = {
   showContextMenu: vi.fn(),
   Menu: () => null,
   MenuItem: () => null,
+  MenuGroup: () => null,
+  MenuSeparator: () => null,
   showModal: vi.fn(),
   ConfirmModal: () => null,
 };
@@ -51,7 +53,21 @@ describe("the pieces the UI library draws with", () => {
     expect(ui.port.focus?.FocusTarget).toBe(clientTarget);
     expect(ui.port.focus?.buttonCodes).toEqual({ OK: 2 });
     expect(ui.port.choice?.ActionMenu).toBe(library.Menu);
+    expect(ui.port.choice?.ActionMenuBranch).toBe(library.MenuGroup);
+    expect(ui.port.choice?.ActionMenuLine).toBe(library.MenuSeparator);
     expect(typeof ui.port.dialogs?.open).toBe("function");
+  });
+
+  it("opens the client's on-screen keyboard for a field, and nothing without one", () => {
+    const { mounted } = mountedWith({});
+    const opening = { ok: true as const, close: vi.fn() };
+    const open = vi.fn(() => opening);
+    const field = document.createElement("input");
+    const input = { onKey: vi.fn() };
+    const ui = editionUi(mounted, library, vi.fn(), undefined, { open });
+    expect(ui.port.keyboard?.open?.(field, input)).toBe(opening);
+    expect(open).toHaveBeenCalledWith(field, input);
+    expect(editionUi(mounted, library, vi.fn()).port.keyboard).toBeUndefined();
   });
 
   it("uses the library's focus members while the client's are absent", () => {
