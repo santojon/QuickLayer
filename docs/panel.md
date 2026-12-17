@@ -19,9 +19,10 @@ into sections.
   **Reload the cards**.
 
 Below, **Cards**, **Notifications**, **History**, **Native integrations** and
-**Additional features** fold, and stay as you left them on this device. A
-section with a single switch is shown as that switch alone. See
-[cards](cards.md), [history](history.md) and
+**Additional features** fold, and stay as you left them on this device. Folded,
+a section shows how many of its switches you changed from the default, and
+**History** how long it keeps sessions. A section with a single switch is shown
+as that switch alone. See [cards](cards.md), [history](history.md) and
 [native integrations](native-integrations.md).
 
 ## Notifications

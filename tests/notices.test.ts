@@ -55,6 +55,15 @@ describe("the notices on the loader's toaster", () => {
     expect(warn).toHaveBeenCalledWith("no toaster for the notice", "notice.save-failed");
   });
 
+  it("shows nothing once stopped, as the plugin unloads", () => {
+    const s = standIn(true);
+    const toast = vi.fn(() => true);
+    const stop = toastNotices(s.ctx, toast, s.settings, vi.fn());
+    stop();
+    s.fail();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it("shows the plugin's logo beside the notice", () => {
     const s = standIn(true);
     const toast = vi.fn((_: unknown) => true);
