@@ -109,9 +109,9 @@ QL_QA_NATIVE_SECTIONS=1 QL_QA_LOCALE=en-US pnpm exec vite build --mode developme
 ```
 
 `QL_QA_NATIVE_SECTIONS` keeps the settings in memory with the sections in the
-client's Performance, Notifications and Quick Settings tabs turned on and
-accepted; `QL_QA_LOCALE` draws the plugin in that language whatever the
-client's, writing nothing. A production build ignores the three variables, and
+client's Performance and Quick Settings tabs turned on and accepted;
+`QL_QA_LOCALE` draws the plugin in that language whatever the client's, writing
+nothing. A production build ignores the three variables, and
 the package refuses a build made with any of them. Build normally before
 packing.
 

@@ -163,6 +163,9 @@ pause capture.
   sessions, time played and days played over the last 30 days, time played this week,
   the average session, the last session and the battery a game uses per hour
   played on this device.
+- A shelf can also take its games from **Played with QuickLayer**: every game
+  in the history, the last played first, which the shelf then filters and sorts
+  like any other source.
 - A game QuickLayer never recorded is unknown in those fields, not zero, and
   only time QuickLayer recorded counts, for every account on the device,
   imported history included.
@@ -243,6 +246,8 @@ home folder, and deleting the history from the panel removes it for good.
   the client's tabs
 - [History](docs/history.md): what is recorded, how long it is kept, the
   export file
+- [Deck Shelves](docs/deck-shelves.md): the fields, the shelf source and the
+  play over a period QuickLayer offers it
 - [Development guide](docs/development.md): getting started, commands, checks, releases
 
 ## Compatibility
