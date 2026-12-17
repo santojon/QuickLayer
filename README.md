@@ -19,9 +19,26 @@ playing and why, and a statistics page with play time by game and by period,
 opened from its Quick Access panel. It needs no tagging, keeps everything on
 the device and sends nothing about you or your play.
 
-<p align="center">
-  <img src="assets/screenshots/cards-stack.png" alt="QuickLayer's cards stacked beside the Quick Access menu, the running game first" width="768">
-</p>
+<table>
+  <tr>
+    <td align="center"><a href="assets/screenshots/cards-stack.png"><img src="assets/screenshots/cards-stack.png" alt="The cards stacked beside the Quick Access menu, the running game first" width="260"></a><br><sub>Cards stacked beside the menu</sub></td>
+    <td align="center"><a href="assets/screenshots/cards-list.png"><img src="assets/screenshots/cards-list.png" alt="The cards as a centered list" width="260"></a><br><sub>Cards as a list</sub></td>
+    <td align="center"><a href="assets/screenshots/cards-grid.png"><img src="assets/screenshots/cards-grid.png" alt="The cards as a grid" width="260"></a><br><sub>Cards as a grid</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/screenshots/statistics.png"><img src="assets/screenshots/statistics.png" alt="The statistics page: play time, sessions and games for the period" width="260"></a><br><sub>Statistics by period</sub></td>
+    <td align="center"><a href="assets/screenshots/game-detail.png"><img src="assets/screenshots/game-detail.png" alt="A game's sessions and daily totals" width="260"></a><br><sub>A game's sessions</sub></td>
+    <td align="center"><a href="assets/screenshots/panel.png"><img src="assets/screenshots/panel.png" alt="QuickLayer's Quick Access panel" height="163"></a><br><sub>The Quick Access panel</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/screenshots/native-performance.png"><img src="assets/screenshots/native-performance.png" alt="QuickLayer's section in the client's Performance tab" height="163"></a><br><sub>A section in Performance</sub></td>
+    <td align="center"><a href="assets/screenshots/native-quick-settings.png"><img src="assets/screenshots/native-quick-settings.png" alt="QuickLayer's section in the client's Quick Settings tab" height="163"></a><br><sub>A section in Quick Settings</sub></td>
+    <td align="center"><a href="assets/screenshots/history-section.png"><img src="assets/screenshots/history-section.png" alt="The panel's History section" height="163"></a><br><sub>History on the device</sub></td>
+  </tr>
+</table>
+
+The [screenshots page](https://shelveslabs.github.io/quicklayer/screenshots/)
+of the Shelves Labs site says what each screen does.
 
 ## Contents
 
@@ -79,11 +96,6 @@ the device and sends nothing about you or your play.
   menu, like another plugin's column or the friends' chat, the cards step aside
   until it narrows again. See [cards](docs/cards.md).
 
-<p align="center">
-  <img src="assets/screenshots/cards-list.png" alt="The cards as a centered list, the running game on the first, larger row" width="380">
-  <img src="assets/screenshots/cards-grid.png" alt="The cards as a grid, the running game on a row of its own above the others" width="380">
-</p>
-
 ### Statistics
 
 - Play time, sessions and games for today, this week, the last 30 or 90 days,
@@ -95,11 +107,6 @@ the device and sends nothing about you or your play.
   corrected and the observed time.
 - Periods with estimated time say so, and two games running at once count
   once.
-
-<p align="center">
-  <img src="assets/screenshots/statistics.png" alt="The statistics page: play time, sessions and games for the period, by game" width="380">
-  <img src="assets/screenshots/game-detail.png" alt="A game's sessions and daily totals" width="380">
-</p>
 
 ### History
 
@@ -142,19 +149,10 @@ the device and sends nothing about you or your play.
   a newer QuickLayer is out, on the beta channel too if you choose it.
 - English and Brazilian Portuguese, following the client's language.
 
-<p align="center">
-  <img src="assets/screenshots/panel.png" alt="QuickLayer's Quick Access panel" width="320">
-</p>
-
 With native integrations on, two of the client's own Quick Access tabs can get
 a section, each turned on by you: Performance shows the running game with its
 session and today's time, only while a game runs, and Quick Settings a switch to
 pause capture.
-
-<p align="center">
-  <img src="assets/screenshots/native-performance.png" alt="QuickLayer's section in the client's Performance tab" width="260">
-  <img src="assets/screenshots/native-quick-settings.png" alt="QuickLayer's section in the client's Quick Settings tab" width="260">
-</p>
 
 ### Deck Shelves
 
