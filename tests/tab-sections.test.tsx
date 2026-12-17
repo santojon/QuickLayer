@@ -39,7 +39,11 @@ describe("the sections in the client's tabs", () => {
     const c = client((_, anchor) => (anchor === "end" ? "not-mounted" : "not-found"));
     expect(anchorsOf(c.sections, "notifications")).toEqual({
       anchors: ["end"],
-      reasons: { top: "not-found", "after-overlay-level": "not-found" },
+      reasons: {
+        top: "not-found",
+        "before-overlay-level": "not-found",
+        "after-overlay-level": "not-found",
+      },
     });
     expect(anchorsOf(client(() => "not-in-strip").sections, "help").reasons.top).toBe(
       "unsupported",
@@ -101,7 +105,12 @@ describe("the sections in the client's tabs", () => {
     const port = tabSectionsPort(c.sections, ["quick-settings"]);
     expect(port.anchors("notifications")).toEqual({
       anchors: [],
-      reasons: { top: "unsupported", "after-overlay-level": "unsupported", end: "unsupported" },
+      reasons: {
+        top: "unsupported",
+        "before-overlay-level": "unsupported",
+        "after-overlay-level": "unsupported",
+        end: "unsupported",
+      },
     });
     const section = { id: "n", tab: "notifications" as const, anchor: "end" as const };
     expect(() => port.add({ ...section, label: "", content: null })).toThrow();

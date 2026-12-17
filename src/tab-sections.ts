@@ -13,7 +13,12 @@ import type {
 import type { QuickAccessSectionMiss, QuickAccessSections } from "@open-gaming-tools/steam";
 import { createElement } from "react";
 
-const ANCHORS: readonly QamSectionAnchor[] = ["top", "after-overlay-level", "end"];
+const ANCHORS: readonly QamSectionAnchor[] = [
+  "top",
+  "before-overlay-level",
+  "after-overlay-level",
+  "end",
+];
 
 // A tab the edition does not follow offers nothing, whatever the client draws in it.
 const NOTHING: QamAnchors = {
