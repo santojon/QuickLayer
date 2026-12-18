@@ -176,11 +176,11 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       '@shelveslabs/quicklayer-core':
-        specifier: 0.1.0
-        version: 0.1.0(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0-beta.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.2.0
+        version: 0.2.0(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0-beta.2(react@19.3.1))(react@19.3.1)
       '@shelveslabs/ui':
-        specifier: 1.0.0-beta.1
-        version: 1.0.0-beta.1(react@19.3.1)
+        specifier: 1.0.0-beta.2
+        version: 1.0.0-beta.2(react@19.3.1)
     devDependencies:
       '@biomejs/biome':
         specifier: ~2.6.7
@@ -420,8 +420,8 @@ packages:
     resolution: {integrity: sha512-Dl4KhztjUkFB0evIbFxkjr0UcALLzW5jnp5yHLIwSUf2rdziA2zR7v2XXQpvJhSxly0DTDJMRVoGdxD0XACRPA==}
     engines: {node: '>=26'}
 
-  '@shelveslabs/quicklayer-core@0.1.0':
-    resolution: {integrity: sha512-Oc4gYet7lKut1VTeGGFytSr/fD4mFaJiwh/IhQB8uwUY5cw3J7tJtP/cJBv3RDOuPkqa5CJEGL+F36dUc0Txcg==}
+  '@shelveslabs/quicklayer-core@0.2.0':
+    resolution: {integrity: sha512-WF5Wk9QUu4nhIYaFEKcfimNoDnafg3fjjFLUctEV4qTuyiwsKZx23bdab25moMNtdsgnRuZeJAh5aQBupvu6SQ==}
     engines: {node: '>=26'}
     peerDependencies:
       '@deck-shelves/api': ^5.0.0-rc.1
@@ -435,8 +435,8 @@ packages:
       react:
         optional: true
 
-  '@shelveslabs/ui@1.0.0-beta.1':
-    resolution: {integrity: sha512-4CI2MCR/6FySGiPXYMZe3MsdiOnI6276T+9XKZa6knXGs1ebvzwxE31ZNplBXDfA6hq4OF/1jTcWXLf1l4PXXw==}
+  '@shelveslabs/ui@1.0.0-beta.2':
+    resolution: {integrity: sha512-67ObR2y4/OzLOEeuezpk3ZKg8JH8ku7IPvUM6vtEruti22b/1RcamO4yDD5iGU2N368K+pMLsSLWjfPNVCN+EA==}
     engines: {node: '>=26'}
     peerDependencies:
       react: '>=18'
@@ -985,15 +985,15 @@ snapshots:
 
   '@shelveslabs/data@0.1.0': {}
 
-  '@shelveslabs/quicklayer-core@0.1.0(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0-beta.1(react@19.3.1))(react@19.3.1)':
+  '@shelveslabs/quicklayer-core@0.2.0(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0-beta.2(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@shelveslabs/data': 0.1.0
     optionalDependencies:
       '@deck-shelves/api': 5.0.0
-      '@shelveslabs/ui': 1.0.0-beta.1(react@19.3.1)
+      '@shelveslabs/ui': 1.0.0-beta.2(react@19.3.1)
       react: 19.3.1
 
-  '@shelveslabs/ui@1.0.0-beta.1(react@19.3.1)':
+  '@shelveslabs/ui@1.0.0-beta.2(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
