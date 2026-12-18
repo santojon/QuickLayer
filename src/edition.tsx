@@ -67,9 +67,9 @@ import { CATALOGS } from "./i18n/i18n";
 import type { Call, Loader } from "./loader";
 import { localeSource } from "./locale";
 import { ownTabOver } from "./own-tab";
-import { Cards, Panel, PanelIcon, Statistics } from "./panel";
+import { Cards, ListIcon, Panel, Statistics, StripIcon } from "./panel";
 import { type CardRoots, cardRoots } from "./portals";
-import { menuCloser, pageOpener, statsRoute } from "./pages";
+import { addressOpener, menuCloser, pageOpener, statsRoute } from "./pages";
 import {
   QA_NATIVE,
   QA_SESSIONS,
@@ -205,12 +205,19 @@ function contextOf(
     }),
     updates: __QL_QA__
       ? undefined
-      : updatesOver(call, settings.port, device, (error) => warn("the update check", error)),
+      : updatesOver(
+          call,
+          settings.port,
+          device,
+          (error) => warn("the update check", error),
+          addressOpener(scope, warn),
+        ),
   };
   return ctx;
 }
 
-// The store's images that failed while the device was offline are asked for again once it is back.
+// What failed while the device was offline is asked for again once it is back: the store's images
+// and the update check.
 function whenOnline(scope: Window, run: () => void): () => void {
   scope.addEventListener("online", run);
   return () => scope.removeEventListener("online", run);
@@ -346,7 +353,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     places,
     settings: settings.port,
     content: () => ({
-      icon: <PanelIcon updates={ctx.updates} />,
+      icon: <StripIcon ctx={ctx} />,
       label: NAME,
       title: (
         <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
@@ -371,6 +378,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     ownTab.follow(),
     roots.stop,
     whenOnline(scope, () => ctx.art.online()),
+    whenOnline(scope, () => ctx.updates?.refresh()),
     () => updating(),
     () => ctx.art.dispose(),
     () => ctx.display.dispose(),
@@ -396,7 +404,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     name: NAME,
     titleView: <div>{NAME}</div>,
     content: <Panel ctx={ctx} />,
-    icon: <PanelIcon updates={ctx.updates} />,
+    icon: <ListIcon ctx={ctx} />,
     onDismount: dispose,
   };
 }

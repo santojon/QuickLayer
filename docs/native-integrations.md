@@ -5,7 +5,7 @@ the client's Quick Access tabs:
 
 - **Performance**: the game in play with its icon, its session and today's
   time, only while a game is open.
-- **Quick Settings**: **Pause capture**.
+- **Quick Settings**: **Capture**, the switch that pauses and resumes capture.
 
 Each tab keeps every control of its own.
 

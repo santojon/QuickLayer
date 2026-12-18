@@ -100,6 +100,5 @@
     "description": "The bindings to the loader and the Steam client"
   },
   { "name": "area::backend", "color": "bfdadc", "description": "The Python backend" },
-  { "name": "area::simulator", "color": "bfdadc", "description": "The simulator" },
   { "name": "area::build", "color": "bfdadc", "description": "Build and packaging" }
 ]

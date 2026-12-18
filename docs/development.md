@@ -28,7 +28,7 @@ pnpm check
 | Command | What it does |
 |---|---|
 | `pnpm build` | Production build: one ES module, `dist/index.js`, with the core, the UI library and the client reads bundled and React left to the client |
-| `pnpm typecheck` | TypeScript over `src/`, `tests/` and `simulator/` |
+| `pnpm typecheck` | TypeScript over `src/` and `tests/` |
 | `pnpm lint` | Biome over the frontend, Ruff over the backend, the scripts and the Python tests |
 | `pnpm format` | Biome's formatting, written in place (`pnpm format:check` only checks) |
 | `pnpm test` | Vitest for the frontend, then unittest for the backend and the package |
@@ -55,21 +55,6 @@ value and read it back. Two runs over the same build give the same zip.
 
 `node scripts/py.mjs scripts/package.py --verify [zip]` checks an existing zip
 without rebuilding it, against the manifest beside it when there is one.
-
-## Simulator
-
-```bash
-pnpm exec vite --config simulator/vite.config.ts
-```
-
-The simulator draws the panel and the statistics page in a browser, over one of
-the core's scripted scenarios, with no loader and no Steam client: the history
-lives in memory and the scenario's clock moves a minute every second. The
-address picks the scenario, the speed and the language, as in
-`http://localhost:5173/?scenario=busy-month&speed=10&lang=pt-BR`. The picker
-shows a home folder in memory: export keeps the file there and also saves a
-download, and import opens what this window saved. It reads the core's built
-files, so build the core first when working on both.
 
 ## Code rules
 

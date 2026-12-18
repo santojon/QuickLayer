@@ -23,7 +23,8 @@ Below, **Cards**, **Notifications**, **History**, **Native integrations** and
 a section shows how many of its switches you changed from the default, and
 **History** how long it keeps sessions. A section with a single switch is shown
 as that switch alone. See [cards](cards.md), [history](history.md) and
-[native integrations](native-integrations.md).
+[native integrations](native-integrations.md). The panel's last line gives
+QuickLayer's version.
 
 ## Notifications
 
@@ -36,10 +37,13 @@ once per session, and only the copy of QuickLayer that records play tells.
 ## Updates
 
 With **Check for updates** on (the default), QuickLayer asks GitHub for its
-releases at each load and when you change the check. **Beta channel** includes
-the test versions. A newer version shows at the top of the panel, puts a dot on
-the panel's icon and comes once as a notification; **Not now** hides it until
-the next one.
+releases at each load, when you change the check, and when you open the panel
+or the network comes back a minute or more after the last answer. A check
+that fails, as at a start before the network is up, is tried again twelve times
+in all: after 3, 10, 20 and 40 seconds and then each minute. **Beta channel**
+includes the test versions. A newer version shows at the top of the panel, puts
+a dot on the panel's icon and comes once as a notification. **Download** opens
+its release page in the browser; **Dismiss** hides it until the next one.
 
 ## Own tab
 

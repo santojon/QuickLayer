@@ -11,14 +11,17 @@ const USER = "76561198000000001";
 // The panel's sections open, as this device remembers them.
 const OPEN = { cards: true, history: true };
 
-function standIn() {
+type Answers = Record<string, (args: Readonly<Record<string, unknown>>) => unknown>;
+
+function standIn(more: Answers = {}) {
   const values = new Map<string, unknown>([["panel/panel-sections", OPEN]]);
   const registered = new Set<string>();
-  const answers: Record<string, (args: Readonly<Record<string, unknown>>) => unknown> = {
+  const answers: Answers = {
     write_value: (args) => void values.set(String(args.name), args.value),
     read_value: (args) => values.get(String(args.name)),
     remove_value: (args) => void values.delete(String(args.name)),
     account_id: () => "0123456789abcdef0123456789abcdef",
+    ...more,
   };
   const call = vi.fn(
     async (method: string, args: Readonly<Record<string, unknown>> = {}) =>
@@ -122,6 +125,20 @@ describe("the edition under the loader", () => {
     expect(box.textContent).toContain("Cards' look");
     // The cards are not reached from the panel by the controller.
     expect(box.textContent).not.toContain("Go to the cards");
+    await act(async () => root.unmount());
+  });
+
+  it("marks its icon in the loader's list while a newer version is out", async () => {
+    const client = standIn({ latest_release: () => ({ version: "9.0.0" }) });
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.icon));
+    const icon = box.querySelector(".quicklayer-list-icon .sh-marked-icon[data-sh-size=strip]");
+    expect(icon?.querySelector("svg")).not.toBeNull();
+    const mark = icon?.querySelector(".sh-dot[data-sh-state=update]");
+    expect(mark?.getAttribute("title")).toBe("Update available — v9.0.0");
     await act(async () => root.unmount());
   });
 

@@ -21,7 +21,7 @@ the device and sends nothing about you or your play.
 
 <table>
   <tr>
-    <td align="center"><a href="assets/screenshots/cards-stack.png"><img src="assets/screenshots/cards-stack.png" alt="The cards stacked beside the Quick Access menu, the running game first" width="260"></a><br><sub>Cards stacked beside the menu</sub></td>
+    <td align="center"><a href="assets/screenshots/cards-stack.png"><img src="assets/screenshots/cards-stack.png" alt="The cards stacked beside the Quick Access menu" width="260"></a><br><sub>Cards stacked beside the menu</sub></td>
     <td align="center"><a href="assets/screenshots/cards-list.png"><img src="assets/screenshots/cards-list.png" alt="The cards as a centered list" width="260"></a><br><sub>Cards as a list</sub></td>
     <td align="center"><a href="assets/screenshots/cards-grid.png"><img src="assets/screenshots/cards-grid.png" alt="The cards as a grid" width="260"></a><br><sub>Cards as a grid</sub></td>
   </tr>
@@ -114,7 +114,8 @@ of the Shelves Labs site says what each screen does.
   After that, each day becomes a daily total per game, kept for two years.
 - The history stays under a fixed storage budget: past it, older sessions fold
   into daily totals first, and only then do the oldest totals go.
-- Capture can be paused, and the whole history deleted, from the panel.
+- Capture can be paused with **Capture**, and the whole history deleted,
+  from the panel.
 - See [history](docs/history.md) for what is stored and where.
 
 ### Export and import
@@ -135,7 +136,8 @@ of the Shelves Labs site says what each screen does.
 - The Quick Access panel says whether capture is on, paused or not available
   and opens the statistics page; below, the cards, the notifications, the
   history with its files, the update check and the native integrations fold,
-  and stay as you left them on this device.
+  and stay as you left them on this device. Its last line gives QuickLayer's
+  version.
 - While a game runs, the panel shows it with its time so far, its place among
   the week's sessions, how long its sessions usually last and the battery it
   has used, each only when the history and the readings can tell.
@@ -151,8 +153,8 @@ of the Shelves Labs site says what each screen does.
 
 With native integrations on, two of the client's own Quick Access tabs can get
 a section, each turned on by you: Performance shows the running game with its
-session and today's time, only while a game runs, and Quick Settings a switch to
-pause capture.
+session and today's time, only while a game runs, and Quick Settings the
+**Capture** switch.
 
 ### Deck Shelves
 
@@ -223,11 +225,14 @@ workflow; the manifest and the list can be checked the same way.
 Everything stays on the device, in the folder the loader gives the plugin:
 there is no analytics and no sign-in. Besides the game art the client has not
 cached, from Steam's image servers, the only request is the update check, on
-by default and off with **Check for updates** in the panel: on each load and
-when you change the check, the backend reads GitHub's public list of this
-repository's releases, sending nothing about you or your play. The history
-does not keep your Steam ID; the backend turns it into an id of its own with a
-secret made on the first start, so the id leads nowhere outside this install.
+by default and off with **Check for updates** in the panel: on each load, when
+you change the check, and when you open the panel or the network comes back
+a minute or more after the last answer, the backend reads GitHub's public
+list of this repository's releases, sending nothing about you or your play. A
+check that fails is tried again twelve times in all, after a few seconds and
+then each minute. The history does not keep your Steam ID; the backend
+turns it into an id of its own with a secret made on the first start, so the
+id leads nowhere outside this install.
 Exports are written, and imports read, only inside your
 home folder, and deleting the history from the panel removes it for good.
 

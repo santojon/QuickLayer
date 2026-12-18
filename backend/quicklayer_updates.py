@@ -15,7 +15,6 @@ PAGE = "https://github.com/santojon/QuickLayer/releases/tag/"
 ASK_SECONDS = 5
 # Thirty releases' notes stay far below this.
 MAX_BODY = 1024 * 1024
-MAX_NOTES = 2000
 
 # The loader's Python may not find the system's certificates by itself; the system's bundle is
 # added to the default ones, and verification stays on either way.
@@ -68,8 +67,7 @@ def found(release: dict | None, current: str) -> dict[str, str] | None:
     if release is None or mine is None or rank(release["tag_name"]) <= mine:
         return None
     tag = release["tag_name"]
-    notes = release.get("body") if isinstance(release.get("body"), str) else ""
-    return {"version": tag.lstrip("v"), "notes": notes[:MAX_NOTES], "page": PAGE + tag}
+    return {"version": tag.lstrip("v"), "page": PAGE + tag}
 
 
 def tls_context(bundles: tuple[str, ...] = CA_BUNDLES) -> ssl.SSLContext:

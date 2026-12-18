@@ -41,10 +41,6 @@ area::backend:
   - changed-files:
       - any-glob-to-any-file: ["main.py", "backend/**"]
 
-area::simulator:
-  - changed-files:
-      - any-glob-to-any-file: "simulator/**"
-
 area::build:
   - changed-files:
       - any-glob-to-any-file: ["scripts/**", "plugin.json", "vite.config.ts"]

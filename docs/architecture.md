@@ -67,7 +67,7 @@ flowchart TB
 | `TabSectionsPort` | `src/tab-sections.ts` | the places in the client's Performance and Quick Settings tabs, from `@open-gaming-tools/steam`'s Quick Access sections, and the sections drawn there |
 | `CardActions` | `src/actions.ts` | what a card does: the statistics, the game's page and its start through the client's own calls (else the page by its path), back to the running game, leaving the game out |
 | `OwnTabPort` | `src/own-tab.ts` | QuickLayer's own tab in the Quick Access strip, from `@open-gaming-tools/steam`, while the panel's switch is on, once the client's Quick Access strip is drawn |
-| `UpdatesPort` | `src/updates.ts` | a newer release, through the backend, and the version dismissed on this device |
+| `UpdatesPort` | `src/updates.ts`, `src/pages.ts` | a newer release, through the backend, its page opened in the system's browser through the client, and the version dismissed on this device |
 | `KeyValue` (device) | `src/storage.ts` | the panel's open sections and the dismissed version, in the backend's `panel` folder |
 | `Clock`, `Scheduler` | the core's `systemClock`, `systemScheduler` | the time and the one timer |
 
@@ -101,7 +101,7 @@ src/
 ├── own-tab.ts          the panel again, in a tab of its own in the Quick Access strip
 ├── updates.ts          the update check over the backend and the settings
 ├── pages.ts            the statistics page's route, opened through the client's main window or
-│                       the loader's navigation
+│                       the loader's navigation, and the system's browser
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
 ├── portals.tsx         the roots of the cards and of the tab sections: the client's own, or a
 │                       portal drawn by a component the loader keeps in the client's tree
@@ -113,7 +113,6 @@ src/
 └── i18n/               the plugin's catalogs joined with the core's
 i18n/                   the plugin's own texts, one file per language
 scripts/                the package and its checks
-simulator/              the panel and the page in a browser, over the core's scenarios
 tests/                  Vitest for the frontend, unittest for the backend and the package
 ```
 
@@ -167,9 +166,9 @@ earlier copy had.
 
 A copy that does not hold the lease records nothing. Its panel says so and
 draws the holder's history, which the holder shares on the same object, read
-only: pausing, deleting, importing and correcting stay with the holder. When
-the holder unloads, it leaves its export there, and the copy that takes over
-imports it the usual way, which never counts a session twice.
+only: pausing capture, deleting, importing and correcting stay with the
+holder. When the holder unloads, it leaves its export there, and the copy that
+takes over imports it the usual way, which never counts a session twice.
 
 ## Deck Shelves
 

@@ -1,7 +1,8 @@
 // The statistics page, a route of the loader's router, opened through the client's main window
-// and, where the window does not offer a move, through the loader's navigation.
+// and, where the window does not offer a move, through the loader's navigation; and an address,
+// opened in the system's browser through the client.
 import type { MainWindow, WindowMove } from "@open-gaming-tools/steam";
-import { methodOf } from "./shape";
+import { memberOf, methodOf } from "./shape";
 
 export const STATS_PATH = "/quicklayer/stats";
 
@@ -61,6 +62,14 @@ export function pageOpener(window: WindowMoves, navigation: unknown, warn: Warn)
       () => window.open(path),
       loaderCall(navigation, "Navigate", path),
     )();
+}
+
+/** Opens an address in the system's browser; none where the client cannot. */
+export function addressOpener(scope: object, warn: Warn) {
+  const system = memberOf(memberOf(scope, "SteamClient"), "System");
+  const browse = methodOf(system, "OpenInSystemBrowser");
+  if (!browse) return undefined;
+  return (address: string) => guarded(warn, "the address was not opened", () => browse(address));
 }
 
 /** Closes the menus over the page: through the client's window, else the loader's navigation. */

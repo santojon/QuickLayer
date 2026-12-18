@@ -1,30 +1,29 @@
 // The plugin's panel in the loader's Quick Access menu, the statistics page, the cards beside the
 // menu and the panel's icon, drawn with the core's pieces. The loader's title bar names the plugin,
 // so the panel has no title.
-import { createStore } from "@shelveslabs/quicklayer-core";
 import {
   OverlayCardRoot,
   PanelContent,
+  PanelIcon,
   StatsPage,
-  type UpdatesPort,
   useStore,
   useTranslator,
 } from "@shelveslabs/quicklayer-core/presentation";
 import { ShProvider } from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
 import { useEffect, useState } from "react";
+import { version } from "../package.json";
 import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
 
 // The loader's route draws the page straight in the client's window, which has no scroller for it:
 // this one scrolls the page alone and lets its end clear the client's footer.
-const NONE: UpdatesPort["state"] = createStore({ found: null });
-
 const ROOM = { boxSizing: "border-box", height: "100%", overflowY: "auto" } as const;
 
 export function Panel({ ctx }: { readonly ctx: EditionContext }) {
   const t = useTranslator(ctx.i18n);
   const { tag } = useStore(ctx.i18n.state);
   useEffect(() => ctx.readUi(), [ctx]);
+  useEffect(() => ctx.updates?.refresh(), [ctx]);
   return (
     <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
       <PanelContent
@@ -44,6 +43,7 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
         updates={ctx.updates}
         ownTab={ctx.ownTab}
         name={NAME}
+        version={version}
         locale={tag}
         t={t}
       />
@@ -96,17 +96,45 @@ export function Cards({
   );
 }
 
-/** Three bars and a rail, as in assets/tab-icon.svg, with a dot while a newer version is out. */
-export function PanelIcon({ updates }: { readonly updates?: UpdatesPort }) {
-  const { found } = useStore(updates?.state ?? NONE);
+/** Three bars and a rail, as in assets/tab-icon.svg. */
+function TabIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <rect x="3" y="4" width="13" height="4" rx="1.5" />
       <rect x="3" y="10" width="13" height="4" rx="1.5" />
       <rect x="3" y="16" width="13" height="4" rx="1.5" />
       <rect x="18.9" y="4" width="2.2" height="16" rx="1.1" />
-      {found ? <circle cx="20" cy="4" r="3.5" fill="#3081A6" data-update /> : null}
     </svg>
+  );
+}
+
+/** The panel's icon in the Quick Access strip, which sizes its tab icons itself, with the update
+ *  mark while a newer version is out. */
+export function StripIcon({ ctx }: { readonly ctx: EditionContext }) {
+  return (
+    <PanelIcon
+      icon={<TabIcon />}
+      updates={ctx.updates}
+      i18n={ctx.i18n}
+      pluginId={PLUGIN_ID}
+      ui={ctx.ui}
+      css={libraryCss}
+    />
+  );
+}
+
+// The loader's list gives an icon no size of its own.
+const LIST_ICON = "quicklayer-list-icon";
+const LIST_BOX = { display: "inline-flex", width: 18, height: 18 } as const;
+const LIST_RULE = `.${LIST_ICON} svg { width: 18px; height: 18px; }`;
+
+/** The same icon in the loader's list. */
+export function ListIcon({ ctx }: { readonly ctx: EditionContext }) {
+  return (
+    <span className={LIST_ICON} style={LIST_BOX}>
+      <style>{LIST_RULE}</style>
+      <StripIcon ctx={ctx} />
+    </span>
   );
 }
 

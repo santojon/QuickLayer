@@ -1,7 +1,7 @@
 import type { WindowMove } from "@open-gaming-tools/steam";
 import { describe, expect, it, vi } from "vitest";
 import { type EditionContext, statsOpener } from "../src/context";
-import { menuCloser, pageOpener, STATS_PATH, statsRoute } from "../src/pages";
+import { addressOpener, menuCloser, pageOpener, STATS_PATH, statsRoute } from "../src/pages";
 
 const took: WindowMove = { ok: true };
 const without = (reason: "not-offered" | "no-window" | "refused"): WindowMove => ({
@@ -104,5 +104,24 @@ describe("a game's page", () => {
     menuCloser(moves(without("no-window")), loader, vi.fn())();
     expect(loader.Navigate).toHaveBeenCalledWith("/library/app/7");
     expect(loader.CloseSideMenus).toHaveBeenCalledOnce();
+  });
+});
+
+describe("an address", () => {
+  it("opens in the system's browser through the client, and a refusal only warns", () => {
+    const browse = vi.fn();
+    const warn = vi.fn();
+    addressOpener(
+      { SteamClient: { System: { OpenInSystemBrowser: browse } } },
+      warn,
+    )?.("https://a");
+    expect(browse).toHaveBeenCalledWith("https://a");
+    const refusing = () => {
+      throw new Error("refused");
+    };
+    const client = { SteamClient: { System: { OpenInSystemBrowser: refusing } } };
+    expect(() => addressOpener(client, warn)?.("https://a")).not.toThrow();
+    expect(warn).toHaveBeenCalledWith("the address was not opened", expect.any(Error));
+    expect(addressOpener({}, warn)).toBeUndefined();
   });
 });

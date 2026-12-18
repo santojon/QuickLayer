@@ -39,7 +39,7 @@ oldest daily totals go.
 A correction you make to a session's time is kept with the session, and goes
 into its daily total when the session folds.
 
-## Pause and delete
+## Capture and delete
 
 The panel's **History** section holds how long sessions are kept, the shortest
 launch that counts, the history's size and where it is saved, its files and
@@ -49,10 +49,10 @@ its restore points. Folded, its title still says how long sessions are kept.
   <img src="../assets/screenshots/history-section.png" alt="The panel's History section" width="320">
 </p>
 
-**Pause capture** stops recording new sessions; what is already there stays,
-and the pause survives a restart. **Delete history**, last in the section,
-removes every session, daily total and correction from the device, after a
-confirmation.
+**Capture**, on by default, records new sessions. Paused, nothing new is
+recorded, what is already there stays, and it stays paused after a restart.
+**Delete history**, last in the section, removes every session, daily total and
+correction from the device, after a confirmation.
 
 A history saved by a newer version of QuickLayer than the one installed opens
 read-only: it is shown, but nothing is recorded, imported or corrected until

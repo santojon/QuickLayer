@@ -7,7 +7,7 @@ its time so far; the others, as **Recently**, each say why they are there, like
 the card that has the focus, they move to show the rest.
 
 <p align="center">
-  <img src="../assets/screenshots/cards-stack.png" alt="The cards stacked beside the Quick Access menu, the game running first" width="768">
+  <img src="../assets/screenshots/cards-stack.png" alt="The cards stacked beside the Quick Access menu" width="768">
 </p>
 
 ## Layout and look

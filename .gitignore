@@ -1,6 +1,5 @@
 node_modules/
 dist/
-.simulator/
 coverage/
 .venv/
 __pycache__/

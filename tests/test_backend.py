@@ -85,7 +85,6 @@ class UpdatesTest(unittest.TestCase):
             updates.found(release("v1.2.0"), "1.1.0"),
             {
                 "version": "1.2.0",
-                "notes": "Notes",
                 "page": "https://github.com/santojon/QuickLayer/releases/tag/v1.2.0",
             },
         )
