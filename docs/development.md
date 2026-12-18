@@ -105,6 +105,11 @@ packing.
 `.github/workflows/ci.yml` runs on every pull request, on `main` and by hand:
 `pnpm check`, `pnpm build` and `pnpm package`.
 
+The Prepare release workflow, started by hand from the branch to release, writes
+the CHANGELOG section and sets the version. Then it opens a release pull request,
+whose merge commit gets the tag, or, with `direct`, commits the release on the
+branch and pushes the tag itself, with the `SUBMIT_TOKEN` secret.
+
 A release starts from a tag `v<version>` that matches `package.json`.
 `.github/workflows/release.yml` checks the tag, runs the same three steps and
 keeps the four files. A second job, with no install of its own, confirms the
