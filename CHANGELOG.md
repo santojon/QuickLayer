@@ -5,6 +5,12 @@ written when the version is released.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.0 - 2026-12-18
+
+- Show the version, mark the icon and check for updates again
+- Release straight from the prepare workflow
+- Use quicklayer-core 0.2.0 and ui 1.0.0-beta.2
+
 ## 0.1.0 - 2026-12-17
 
 - Start the plugin
