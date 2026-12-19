@@ -3,7 +3,9 @@
 // while the plugin stays loaded for days, so opening the panel and the network coming back ask
 // again, once an answer is older than AGAIN_MS. A check that fails, as at a start before the
 // network is up, is tried again after each of RETRIES_MS, until one answers. A dismissed version
-// stays out, on this device, until a newer one. The notice opens the release's page.
+// stays out, on this device, until a newer one. The notice's button saves the release's package
+// in the Downloads folder through the backend, checked against its digest; only a release with
+// no package opens its page instead.
 import { createStore, type KeyValue } from "@shelveslabs/quicklayer-core";
 import type { UpdateFound, UpdatesPort } from "@shelveslabs/quicklayer-core/presentation";
 import type { ShSettingsPort, ShSettingsSnapshot } from "@shelveslabs/ui";
@@ -12,14 +14,52 @@ import { memberOf, textOf } from "./shape";
 
 const DISMISSED = "dismissed-update";
 const RELEASES = "https://github.com/santojon/QuickLayer/releases";
+const DOWNLOADS = `${RELEASES}/download/`;
 // An answer under a minute old stands; GitHub answers sixty unsigned requests an hour from one
 // address.
 const AGAIN_MS = 60_000;
 const RETRIES_MS = [3000, 10_000, 20_000, 40_000, ...Array<number>(8).fill(60_000)];
 
-/** A newer version and the page it is taken from. */
+/** The release's package: its address among the release's files, its name and its digest ("" when
+ *  the release gives none). */
+export interface Package {
+  readonly url: string;
+  readonly name: string;
+  readonly digest: string;
+}
+
+/** A newer version, the page it is taken from and, where the release has one, its package. */
 export interface Release extends UpdateFound {
   readonly page: string;
+  readonly package?: Package;
+}
+
+/** The texts the download tells on the toaster. */
+export type UpdateText =
+  | "update.downloading"
+  | "update.downloaded"
+  | "update.failed"
+  | "update.failed.address"
+  | "update.failed.disk"
+  | "update.failed.folder"
+  | "update.failed.installed"
+  | "update.failed.network"
+  | "update.failed.size"
+  | "update.failed.time"
+  | "update.failed.unanswered"
+  | "update.failed.version"
+  | "update.unverified";
+
+/** Shows one of the download's texts with its values. */
+export type Say = (key: UpdateText, values?: Readonly<Record<string, string>>) => void;
+
+// Only one of the releases' own files, a .zip, is downloaded.
+function packageIn(answer: unknown): Package | undefined {
+  const found = memberOf(answer, "package");
+  const url = textOf(memberOf(found, "url"));
+  const name = textOf(memberOf(found, "name"));
+  if (!url?.startsWith(DOWNLOADS) || !name?.toLowerCase().endsWith(".zip")) return undefined;
+  return { url, name, digest: textOf(memberOf(found, "digest")) ?? "" };
 }
 
 /** The backend's answer as the panel shows it; null for no version or one it does not read. Only
@@ -28,7 +68,51 @@ export function foundIn(answer: unknown): Release | null {
   const version = textOf(memberOf(answer, "version"));
   if (version === undefined) return null;
   const page = textOf(memberOf(answer, "page"));
-  return { version, page: page?.startsWith(`${RELEASES}/`) ? page : RELEASES };
+  const shown = { version, page: page?.startsWith(`${RELEASES}/`) ? page : RELEASES };
+  const kept = packageIn(answer);
+  return kept ? { ...shown, package: kept } : shown;
+}
+
+// The sentence for each code the backend answers a download that saved nothing with; any other
+// code gets the plain one.
+const FAILURES = new Map<string, UpdateText>([
+  ["digest_missing", "update.unverified"],
+  ["digest_unsupported", "update.unverified"],
+  ["digest_mismatch", "update.unverified"],
+  ["untrusted_url", "update.failed.address"],
+  ["bad_name", "update.failed.address"],
+  ["untrusted_redirect", "update.failed.address"],
+  ["version_not_newer", "update.failed.version"],
+  ["version_unknown", "update.failed.installed"],
+  ["no_download_folder", "update.failed.folder"],
+  ["too_large", "update.failed.size"],
+  ["timed_out", "update.failed.time"],
+  ["network", "update.failed.network"],
+  ["not_saved", "update.failed.disk"],
+]);
+
+// A call with no answer may still be saving, so its sentence does not say nothing was saved.
+function failed(code: string | undefined, say: Say): false {
+  if (code === undefined) say("update.failed.unanswered");
+  else say(FAILURES.get(code) ?? "update.failed");
+  return false;
+}
+
+/** Saves the release's package through the backend and says how it went; the answer is whether
+ *  it was saved. Without a digest nothing is fetched. */
+async function saved(
+  call: Call,
+  found: Package,
+  say: Say,
+  onError: (error: unknown) => void,
+): Promise<boolean> {
+  if (!found.digest) return failed("digest_missing", say);
+  const asked = { url: found.url, name: found.name, digest: found.digest };
+  const answer = await call("download_release", asked).catch(onError);
+  const path = memberOf(answer, "ok") === true ? textOf(memberOf(answer, "path")) : undefined;
+  if (!path) return failed(textOf(memberOf(answer, "error")), say);
+  say("update.downloaded", { path });
+  return true;
 }
 
 const asked = (values: ShSettingsSnapshot) =>
@@ -43,7 +127,8 @@ export interface Updates extends UpdatesPort {
 }
 
 /** The check over the backend, the switches in `settings` and the dismissed version in `device`;
- *  `browse` opens the release's page, and without it the notice only dismisses. */
+ *  `say` tells the download on the toaster and `browse` opens the page of a release with no
+ *  package. Without either the notice only dismisses. */
 export function updatesOver(
   call: Call,
   settings: ShSettingsPort,
@@ -51,6 +136,7 @@ export function updatesOver(
   onError: (error: unknown) => void,
   browse?: (address: string) => void,
   now: () => number = Date.now,
+  say?: Say,
 ): Updates {
   const state = createStore<{ found: Release | null }>({ found: null });
   let beta: boolean | null | undefined;
@@ -86,13 +172,28 @@ export function updatesOver(
     const next = asked(values);
     if (next !== beta) void check(next).catch(onError);
   };
+  let downloading = false;
+  // A second press while one download runs does nothing.
+  const download = async (found: Release, kept: Package, tell: Say) => {
+    if (downloading) return;
+    downloading = true;
+    tell("update.downloading", { version: found.version });
+    try {
+      if (!(await saved(call, kept, tell, onError)))
+        onError(new Error(`the update ${found.version} was not saved`));
+    } finally {
+      downloading = false;
+    }
+  };
   const open = () => {
     const found = state.get().found;
-    if (found) browse?.(found.page);
+    const kept = found?.package;
+    if (kept && say) void download(found, kept, say);
+    else if (found) browse?.(found.page);
   };
   return {
     state,
-    ...(browse ? { open } : {}),
+    ...(browse || say ? { open } : {}),
     dismiss(version) {
       state.set({ found: null });
       device.set(DISMISSED, version).catch(onError);

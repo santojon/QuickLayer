@@ -2,5 +2,18 @@
   "files.failed": "Não foi possível usar o arquivo",
   "files.unreadable": "Não foi possível ler o arquivo",
   "notice.update": "Saiu o QuickLayer {version}",
-  "stats.detail.client": "Na Steam: {duration} em todos os dispositivos"
+  "stats.detail.client": "Na Steam: {duration} em todos os dispositivos",
+  "update.downloaded": "Salvo em {path}. Instale manualmente.",
+  "update.downloading": "Baixando o QuickLayer {version}…",
+  "update.failed": "Falha no download. Nada foi salvo.",
+  "update.failed.address": "O endereço do download não é de uma versão do QuickLayer. Nada foi salvo.",
+  "update.failed.disk": "Não foi possível gravar o arquivo. Nada foi salvo.",
+  "update.failed.folder": "Não há pasta Downloads nem Desktop onde salvar. Nada foi salvo.",
+  "update.failed.installed": "Não foi possível ler a versão instalada. Nada foi salvo.",
+  "update.failed.network": "Não foi possível baixar o pacote do GitHub. Nada foi salvo.",
+  "update.failed.size": "O pacote é maior que qualquer versão do QuickLayer. Nada foi salvo.",
+  "update.failed.time": "O download demorou demais. Nada foi salvo.",
+  "update.failed.unanswered": "O download não respondeu a tempo. Confira a pasta Downloads antes de tentar de novo.",
+  "update.failed.version": "Esta versão não é mais nova que a instalada. Nada foi salvo.",
+  "update.unverified": "Não foi possível conferir a atualização com a versão publicada, então ela não foi salva."
 }

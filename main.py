@@ -1,5 +1,5 @@
 """QuickLayer's backend under Decky Loader: the plugin's files in the folder the loader gives it,
-and the history's export and import in the user's home folder."""
+the history's export and import in the user's home folder, and the update's download there."""
 
 import asyncio
 import functools
@@ -67,6 +67,17 @@ class Plugin:
     async def latest_release(self, *args: Any, **kwargs: Any) -> dict[str, str] | None:
         beta = named(args, kwargs).get("beta") is True
         return await asyncio.to_thread(updates.latest, Path(__file__).parent, beta)
+
+    async def download_release(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        given = named(args, kwargs)
+        return await asyncio.to_thread(
+            updates.download,
+            Path(__file__).parent,
+            home(),
+            given.get("url"),
+            given.get("name"),
+            given.get("digest"),
+        )
 
     async def _main(self) -> None:
         decky.logger.info(f"QuickLayer backend loaded; values in {values().folder}")
