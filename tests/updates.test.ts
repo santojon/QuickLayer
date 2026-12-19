@@ -158,3 +158,118 @@ describe("the update check", () => {
     vi.useRealTimers();
   });
 });
+
+const FILE = `${RELEASES}/download/v1.2.0/quicklayer-v1.2.0.zip`;
+const DIGEST = `sha256:${"a".repeat(64)}`;
+const PACKAGE = { url: FILE, name: "quicklayer-v1.2.0.zip", digest: DIGEST };
+
+function downloading(
+  saved: (method: string, args: unknown) => unknown,
+  found: unknown = { version: "1.2.0", page: PAGE, package: PACKAGE },
+) {
+  const settings = settingsOver(memoryKeyValue(), vi.fn());
+  const call = vi.fn(
+    async (method: string, args?: unknown): Promise<unknown> =>
+      method === "latest_release" ? found : saved(method, args),
+  );
+  const browse = vi.fn();
+  const said: [string, unknown][] = [];
+  const updates = updatesOver(
+    call,
+    settings.port,
+    memoryKeyValue(),
+    vi.fn(),
+    browse,
+    Date.now,
+    (key, values) => said.push([key, values]),
+  );
+  updates.follow();
+  return { call, browse, said, updates };
+}
+
+describe("the update's download", () => {
+  it("reads the release's package, a .zip among the release's own files", () => {
+    expect(foundIn({ version: "1.2.0", page: PAGE, package: PACKAGE })?.package).toEqual(PACKAGE);
+    expect(
+      foundIn({ version: "1.2.0", page: PAGE, package: { ...PACKAGE, digest: 7 } })?.package
+        ?.digest,
+    ).toBe("");
+    for (const other of [
+      { ...PACKAGE, url: "https://example.com/quicklayer.zip" },
+      { ...PACKAGE, name: "notes.txt" },
+      "x",
+    ])
+      expect(foundIn({ version: "1.2.0", page: PAGE, package: other })?.package).toBeUndefined();
+  });
+
+  it("saves the package through the backend with its digest, and says where", async () => {
+    const d = downloading(() => ({ ok: true, path: "/home/deck/Downloads/quicklayer-v1.2.0.zip" }));
+    await settle();
+    d.updates.open?.();
+    await settle();
+    expect(d.call).toHaveBeenLastCalledWith("download_release", {
+      url: FILE,
+      name: "quicklayer-v1.2.0.zip",
+      digest: DIGEST,
+    });
+    expect(d.said).toEqual([
+      ["update.downloading", { version: "1.2.0" }],
+      ["update.downloaded", { path: "/home/deck/Downloads/quicklayer-v1.2.0.zip" }],
+    ]);
+    expect(d.browse).not.toHaveBeenCalled();
+  });
+
+  it("says why a download failed, and opens nothing", async () => {
+    const cases: [() => unknown, string, unknown][] = [
+      [
+        () => ({ ok: false, error: "version_not_newer" }),
+        "update.failed",
+        { reason: "version_not_newer" },
+      ],
+      [() => Promise.reject(new Error("took longer")), "update.failed", { reason: "took longer" }],
+      [() => undefined, "update.failed", { reason: "no answer from the backend" }],
+      [() => ({ ok: false, error: "digest_mismatch" }), "update.unverified", undefined],
+    ];
+    for (const [saved, key, values] of cases) {
+      const d = downloading(saved);
+      await settle();
+      d.updates.open?.();
+      await settle();
+      expect(d.said.at(-1)).toEqual([key, values]);
+      expect(d.browse).not.toHaveBeenCalled();
+    }
+  });
+
+  it("fetches nothing without the release's digest, and opens the page only for a release with no package", async () => {
+    const unsigned = downloading(vi.fn(), {
+      version: "1.2.0",
+      page: PAGE,
+      package: { ...PACKAGE, digest: "" },
+    });
+    await settle();
+    unsigned.updates.open?.();
+    await settle();
+    expect(unsigned.call).not.toHaveBeenCalledWith("download_release", expect.anything());
+    expect(unsigned.said.at(-1)).toEqual(["update.unverified", undefined]);
+    const bare = downloading(vi.fn(), { version: "1.2.0", page: PAGE });
+    await settle();
+    bare.updates.open?.();
+    expect(bare.browse).toHaveBeenCalledWith(PAGE);
+  });
+
+  it("does nothing on a second press while a download runs", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const d = downloading(
+      () =>
+        new Promise((done) => {
+          finish = done;
+        }),
+    );
+    await settle();
+    d.updates.open?.();
+    d.updates.open?.();
+    finish({ ok: true, path: "/a.zip" });
+    await settle();
+    expect(d.call.mock.calls.filter(([method]) => method === "download_release")).toHaveLength(1);
+  });
+});

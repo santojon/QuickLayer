@@ -2,5 +2,9 @@
   "files.failed": "Não foi possível usar o arquivo",
   "files.unreadable": "Não foi possível ler o arquivo",
   "notice.update": "Saiu o QuickLayer {version}",
-  "stats.detail.client": "Na Steam: {duration} em todos os dispositivos"
+  "stats.detail.client": "Na Steam: {duration} em todos os dispositivos",
+  "update.downloaded": "Salvo em {path}. Instale manualmente.",
+  "update.downloading": "Baixando o QuickLayer {version}…",
+  "update.failed": "Falha no download ({reason}). Nada foi salvo.",
+  "update.unverified": "Não foi possível conferir a atualização com a versão publicada, então ela não foi salva."
 }

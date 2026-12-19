@@ -83,6 +83,7 @@ import { toastNotices, toastUpdates } from "./notices";
 import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
 import { tabSectionsPort } from "./tab-sections";
+import { updateToasts } from "./update-toasts";
 import { type Updates, updatesOver } from "./updates";
 import { type EditionUi, editionUi } from "./ui";
 
@@ -211,6 +212,8 @@ function contextOf(
           device,
           (error) => warn("the update check", error),
           addressOpener(scope, warn),
+          Date.now,
+          updateToasts(loader.toast, (key, values) => i18n.t(key, values)),
         ),
   };
   return ctx;

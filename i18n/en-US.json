@@ -2,5 +2,9 @@
   "files.failed": "The file could not be used",
   "files.unreadable": "The file could not be read",
   "notice.update": "QuickLayer {version} is out",
-  "stats.detail.client": "On Steam: {duration} on every device"
+  "stats.detail.client": "On Steam: {duration} on every device",
+  "update.downloaded": "Saved to {path}. Install it manually.",
+  "update.downloading": "Downloading QuickLayer {version}…",
+  "update.failed": "Download failed ({reason}). Nothing was saved.",
+  "update.unverified": "The update couldn't be checked against the release, so it wasn't saved."
 }
