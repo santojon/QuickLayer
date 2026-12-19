@@ -1,5 +1,7 @@
 import { memoryKeyValue } from "@shelveslabs/quicklayer-core";
 import { describe, expect, it, vi } from "vitest";
+import { EDITION_EN_US } from "../src/i18n/en-us";
+import { EDITION_PT_BR } from "../src/i18n/pt-br";
 import { settingsOver } from "../src/settings";
 import { foundIn, updatesOver } from "../src/updates";
 
@@ -219,24 +221,43 @@ describe("the update's download", () => {
     expect(d.browse).not.toHaveBeenCalled();
   });
 
-  it("says why a download failed, and opens nothing", async () => {
-    const cases: [() => unknown, string, unknown][] = [
-      [
-        () => ({ ok: false, error: "version_not_newer" }),
-        "update.failed",
-        { reason: "version_not_newer" },
-      ],
-      [() => Promise.reject(new Error("took longer")), "update.failed", { reason: "took longer" }],
-      [() => undefined, "update.failed", { reason: "no answer from the backend" }],
-      [() => ({ ok: false, error: "digest_mismatch" }), "update.unverified", undefined],
+  it("says why a download failed in a sentence of its own, and opens nothing", async () => {
+    const cases: [() => unknown, string][] = [
+      [() => ({ ok: false, error: "digest_mismatch" }), "update.unverified"],
+      [() => ({ ok: false, error: "digest_unsupported" }), "update.unverified"],
+      [() => ({ ok: false, error: "untrusted_url" }), "update.failed.address"],
+      [() => ({ ok: false, error: "bad_name" }), "update.failed.address"],
+      [() => ({ ok: false, error: "untrusted_redirect" }), "update.failed.address"],
+      [() => ({ ok: false, error: "version_not_newer" }), "update.failed.version"],
+      [() => ({ ok: false, error: "version_unknown" }), "update.failed.installed"],
+      [() => ({ ok: false, error: "no_download_folder" }), "update.failed.folder"],
+      [() => ({ ok: false, error: "too_large" }), "update.failed.size"],
+      [() => ({ ok: false, error: "timed_out" }), "update.failed.time"],
+      [() => ({ ok: false, error: "network" }), "update.failed.network"],
+      [() => ({ ok: false, error: "not_saved" }), "update.failed.disk"],
+      [() => ({ ok: false, error: "[Errno 13] Permission denied" }), "update.failed"],
+      [() => ({ ok: false, error: "constructor" }), "update.failed"],
+      [() => Promise.reject(new Error("took longer")), "update.failed.unanswered"],
+      [() => undefined, "update.failed.unanswered"],
     ];
-    for (const [saved, key, values] of cases) {
+    for (const [saved, key] of cases) {
       const d = downloading(saved);
       await settle();
       d.updates.open?.();
       await settle();
-      expect(d.said.at(-1)).toEqual([key, values]);
+      expect(d.said.at(-1)).toEqual([key, undefined]);
       expect(d.browse).not.toHaveBeenCalled();
+    }
+  });
+
+  it("words every failure in both languages without the backend's code", () => {
+    const failures = Object.entries(EDITION_EN_US.messages).filter(([key]) =>
+      key.startsWith("update.failed"),
+    );
+    expect(failures).toHaveLength(10);
+    for (const [key, english] of failures) {
+      const portuguese = EDITION_PT_BR.messages[key as keyof typeof EDITION_PT_BR.messages];
+      for (const text of [english, portuguese]) expect(text).not.toMatch(/[{_]/);
     }
   });
 

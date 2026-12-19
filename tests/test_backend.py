@@ -2,11 +2,18 @@ import asyncio
 import json
 import logging
 import os
+import shutil
+import socket
+import ssl
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 import types
 import unittest
 import unittest.mock
+import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,13 +249,119 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(answer, {"ok": False, "error": "no_download_folder"})
 
     def test_follows_a_redirect_only_to_the_release_hosts(self):
-        hosts = updates.FileHosts()
+        hosts = updates.FileHosts(updates.Deadline(60))
         request = updates.urllib.request.Request(f"{FILES}/v0.3.0/quicklayer-v0.3.0.zip")
-        moved = "https://release-assets.githubusercontent.com/github-production-release-asset/1"
-        self.assertIsNotNone(hosts.redirect_request(request, None, 302, "Found", {}, moved))
+        self.assertIsNotNone(hosts.redirect_request(request, None, 302, "Found", {}, MOVED))
         for elsewhere in ["https://example.com/x.zip", "http://github.com/x.zip"]:
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "untrusted_redirect"):
                 hosts.redirect_request(request, None, 302, "Found", {}, elsewhere)
+
+    def test_follows_no_redirect_once_the_time_is_up(self):
+        hosts = updates.FileHosts(updates.Deadline(0))
+        request = updates.urllib.request.Request(f"{FILES}/v0.3.0/quicklayer-v0.3.0.zip")
+        with self.assertRaisesRegex(TimeoutError, "timed_out"):
+            hosts.redirect_request(request, None, 302, "Found", {}, MOVED)
+
+    def test_lets_the_claimed_name_go_when_the_move_fails(self):
+        body = b"PK-zip"
+        digest = "sha256:" + updates.hashlib.sha256(body).hexdigest()
+        moving = unittest.mock.patch.object(updates.os, "replace", side_effect=PermissionError())
+        with self.served(body), moving:
+            answer = self.fetch("v0.3.0", digest)
+        self.assertEqual(answer, {"ok": False, "error": "not_saved"})
+        self.assertEqual(os.listdir(self.home / "Downloads"), [])
+
+    def test_answers_a_code_for_each_failure(self):
+        missing = urllib.error.HTTPError(f"{FILES}/x", 404, "Not Found", {}, None)
+        self.addCleanup(missing.close)
+        cases = [
+            (urllib.error.URLError(ConnectionRefusedError("refused")), "network"),
+            (missing, "network"),
+            (urllib.error.URLError(TimeoutError("timed out")), "timed_out"),
+            (ssl.SSLCertVerificationError("bad certificate"), "network"),
+            (updates.Failed("untrusted_redirect"), "untrusted_redirect"),
+            (OSError(28, "No space left on device"), "not_saved"),
+        ]
+        for error, code in cases:
+            with unittest.mock.patch.object(updates, "fetched", side_effect=error):
+                self.assertEqual(self.fetch("v0.3.0", "sha256:" + "a" * 64)["error"], code)
+        with self.served(b"PK-zip"), unittest.mock.patch.object(updates, "MAX_PACKAGE", 4):
+            self.assertEqual(self.fetch("v0.3.0", "sha256:" + "a" * 64)["error"], "too_large")
+        self.assertEqual(os.listdir(self.home / "Downloads"), [])
+
+    def test_a_name_lookup_that_hangs_ends_inside_the_time(self):
+        hung = threading.Event()
+        self.addCleanup(hung.set)
+        lookup = unittest.mock.patch.object(
+            updates.socket, "getaddrinfo", side_effect=lambda *_, **__: hung.wait(30)
+        )
+        with lookup, unittest.mock.patch.object(updates, "DOWNLOAD_SECONDS", 0.5):
+            start = time.monotonic()
+            answer = self.fetch("v0.3.0", "sha256:" + "a" * 64)
+        self.assertEqual(answer, {"ok": False, "error": "timed_out"})
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertEqual(os.listdir(self.home / "Downloads"), [])
+
+    @unittest.skipUnless(shutil.which("openssl"), "needs openssl for a certificate")
+    def test_a_server_that_stops_sending_ends_the_download_inside_the_time(self):
+        cert = certificate(self.place.name)
+        trusted = unittest.mock.patch.object(
+            updates, "tls_context", return_value=ssl.create_default_context(cafile=cert)
+        )
+        for sent in [b"", b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n" + b"x" * 500]:
+            server = Stalling(cert, sent)
+            self.addCleanup(server.close)
+            here = unittest.mock.patch.object(
+                updates.socket, "getaddrinfo", return_value=server.address()
+            )
+            with self.subTest(sent=len(sent)), trusted, here:
+                with unittest.mock.patch.object(updates, "DOWNLOAD_SECONDS", 1):
+                    start = time.monotonic()
+                    answer = self.fetch("v0.3.0", "sha256:" + "a" * 64)
+                self.assertEqual(answer, {"ok": False, "error": "timed_out"})
+                self.assertLess(time.monotonic() - start, 3)
+                self.assertEqual(os.listdir(self.home / "Downloads"), [])
+
+
+MOVED = "https://release-assets.githubusercontent.com/github-production-release-asset/1"
+
+
+def certificate(folder):
+    """A self-signed certificate for github.com, its key beside it; the path of both."""
+    path = str(Path(folder, "github.pem"))
+    made = ["openssl", "req", "-x509", "-nodes", "-days", "1", "-subj", "/CN=github.com"]
+    key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-keyout", path]
+    names = ["-addext", "subjectAltName=DNS:github.com", "-out", path + ".crt"]
+    subprocess.run(made + key + names, check=True, capture_output=True)
+    Path(path).write_text(Path(path + ".crt").read_text() + Path(path).read_text())
+    return path
+
+
+class Stalling:
+    """A TLS server on this machine that reads one request, sends `sent` and then nothing more,
+    holding the connection open."""
+
+    def __init__(self, cert, sent):
+        self.context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+        self.context.load_cert_chain(cert)
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.sent = sent
+        self.done = threading.Event()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def address(self):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", self.listener.getsockname())]
+
+    def serve(self):
+        connection, _ = self.listener.accept()
+        with self.context.wrap_socket(connection, server_side=True) as tls:
+            tls.recv(65536)
+            tls.sendall(self.sent)
+            self.done.wait(30)
+
+    def close(self):
+        self.done.set()
+        self.listener.close()
 
 
 class HomeFilesTest(unittest.TestCase):

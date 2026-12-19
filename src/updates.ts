@@ -39,6 +39,15 @@ export type UpdateText =
   | "update.downloading"
   | "update.downloaded"
   | "update.failed"
+  | "update.failed.address"
+  | "update.failed.disk"
+  | "update.failed.folder"
+  | "update.failed.installed"
+  | "update.failed.network"
+  | "update.failed.size"
+  | "update.failed.time"
+  | "update.failed.unanswered"
+  | "update.failed.version"
   | "update.unverified";
 
 /** Shows one of the download's texts with its values. */
@@ -64,27 +73,44 @@ export function foundIn(answer: unknown): Release | null {
   return kept ? { ...shown, package: kept } : shown;
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+// The sentence for each code the backend answers a download that saved nothing with; any other
+// code gets the plain one.
+const FAILURES = new Map<string, UpdateText>([
+  ["digest_missing", "update.unverified"],
+  ["digest_unsupported", "update.unverified"],
+  ["digest_mismatch", "update.unverified"],
+  ["untrusted_url", "update.failed.address"],
+  ["bad_name", "update.failed.address"],
+  ["untrusted_redirect", "update.failed.address"],
+  ["version_not_newer", "update.failed.version"],
+  ["version_unknown", "update.failed.installed"],
+  ["no_download_folder", "update.failed.folder"],
+  ["too_large", "update.failed.size"],
+  ["timed_out", "update.failed.time"],
+  ["network", "update.failed.network"],
+  ["not_saved", "update.failed.disk"],
+]);
 
-// What the backend answered a download that saved nothing: a digest error means the package was
-// not verified.
-function failed(answer: unknown, say: Say): false {
-  const reason = textOf(memberOf(answer, "error")) ?? "no answer from the backend";
-  if (reason.startsWith("digest_")) say("update.unverified");
-  else say("update.failed", { reason });
+// A call with no answer may still be saving, so its sentence does not say nothing was saved.
+function failed(code: string | undefined, say: Say): false {
+  if (code === undefined) say("update.failed.unanswered");
+  else say(FAILURES.get(code) ?? "update.failed");
   return false;
 }
 
 /** Saves the release's package through the backend and says how it went; the answer is whether
  *  it was saved. Without a digest nothing is fetched. */
-async function saved(call: Call, found: Package, say: Say): Promise<boolean> {
-  if (!found.digest) return failed({ error: "digest_missing" }, say);
+async function saved(
+  call: Call,
+  found: Package,
+  say: Say,
+  onError: (error: unknown) => void,
+): Promise<boolean> {
+  if (!found.digest) return failed("digest_missing", say);
   const asked = { url: found.url, name: found.name, digest: found.digest };
-  const answer = await call("download_release", asked).catch((error: unknown) => ({
-    error: messageOf(error),
-  }));
+  const answer = await call("download_release", asked).catch(onError);
   const path = memberOf(answer, "ok") === true ? textOf(memberOf(answer, "path")) : undefined;
-  if (!path) return failed(answer, say);
+  if (!path) return failed(textOf(memberOf(answer, "error")), say);
   say("update.downloaded", { path });
   return true;
 }
@@ -153,7 +179,7 @@ export function updatesOver(
     downloading = true;
     tell("update.downloading", { version: found.version });
     try {
-      if (!(await saved(call, kept, tell)))
+      if (!(await saved(call, kept, tell, onError)))
         onError(new Error(`the update ${found.version} was not saved`));
     } finally {
       downloading = false;
