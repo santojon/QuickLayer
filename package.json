@@ -1,6 +1,6 @@
 {
   "name": "quicklayer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Remembers your play sessions on the device and shows them in cards beside the Quick Access menu, a Quick Access panel and a statistics page.",
   "type": "module",

@@ -5,6 +5,10 @@ written when the version is released.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.1 - 2026-12-19
+
+- Download updates from the notice and use quicklayer-core 0.2.1
+
 ## 0.2.0 - 2026-12-18
 
 - Show the version, mark the icon and check for updates again
