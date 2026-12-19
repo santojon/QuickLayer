@@ -197,13 +197,19 @@ named arguments and run their file work off the loader's event loop:
 | `start_folder` | the folder the file picker starts in, inside the home folder |
 | `list_folder` | one folder's subfolders and files, without hidden ones, for the file picker |
 | `save_text`, `open_text` | the export and the import, only inside the home folder |
-| `latest_release` | the newest release above the installed version, a pre-release only with `beta`, or nothing |
+| `latest_release` | the newest release above the installed version, a pre-release only with `beta`, or nothing; with its package, the release's `.zip`, and the package's digest |
+| `download_release` | saves the package of a release newer than the installed one in `~/Downloads` (else `~/Desktop`), once its SHA-256 matches the release's digest: `{ok, path}`, or `{ok: false, error}` |
 
-`latest_release` is the backend's only network request: one HTTPS GET to
-GitHub's list of the repository's releases, with a 5 second limit, no
-redirect followed and an answer of at most 1 MiB. The certificate is always
-verified, against the system's bundle as well as Python's own. It downloads
-nothing.
+`latest_release` asks the network once: one HTTPS GET to GitHub's list of the
+repository's releases, with a 5 second limit, no redirect followed and an
+answer of at most 1 MiB. `download_release` runs only on the user's press: it
+takes only an address among this repository's release files, a `.zip` named as
+the address names it, of a version newer than the installed one, follows
+redirects only to GitHub's release hosts over HTTPS, stops after 25 seconds or
+64 MiB, and keeps the file under a name no file holds, only once its SHA-256
+matches the release's digest. Without a digest nothing is fetched. The
+certificate is always verified, against the system's bundle as well as
+Python's own. Neither runs what it fetches.
 
 The plugin's folder is the settings folder the loader gives it. Every write
 goes to a temporary file beside the target and is moved into place, so a

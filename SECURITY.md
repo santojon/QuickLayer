@@ -52,9 +52,12 @@ Usually out of scope, unless they lead to a practical exploit:
   and when you open the panel or the network comes back a minute or more after
   the last answer, the backend asks `api.github.com` for the releases:
   one HTTPS GET with no cookie or token, its certificate verified, a 5 second
-  limit, no redirect followed and an answer of at most 1 MiB. It reads only the
-  versions and downloads nothing; the panel says a newer version is out, opens
-  its release page in the browser if you ask, and you install it yourself.
+  limit, no redirect followed and an answer of at most 1 MiB. It reads the
+  versions and each release's package and digest. Only when you press
+  **Download** does the backend fetch that package, from this repository's
+  release files and GitHub's release hosts alone, of a version newer than the
+  installed one, and keep it in Downloads once its SHA-256 matches the
+  release's digest; you install it yourself.
 - **Files.** The backend keeps the history and the settings as JSON files in
   the folder the loader gives the plugin, one file per key, each written to a
   temporary file and moved into place. A key's name must be a short

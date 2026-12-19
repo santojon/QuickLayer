@@ -127,6 +127,130 @@ class UpdatesTest(unittest.TestCase):
             ask.assert_called_once_with()
 
 
+FILES = "https://github.com/santojon/QuickLayer/releases/download"
+
+
+def packaged(tag, digest="sha256:" + "a" * 64):
+    name = f"quicklayer-{tag}.zip"
+    return release(
+        tag,
+        assets=[
+            {"name": f"quicklayer-{tag}.sha256", "browser_download_url": f"{FILES}/{tag}/x.sha256"},
+            {"name": name, "browser_download_url": f"{FILES}/{tag}/{name}", "digest": digest},
+        ],
+    )
+
+
+class Answer:
+    """A response that hands its body back in two reads."""
+
+    def __init__(self, body):
+        self.pieces = [body[:3], body[3:], b""]
+
+    def read1(self, _size):
+        return self.pieces.pop(0)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        self.place = tempfile.TemporaryDirectory()
+        self.plugin = Path(self.place.name, "plugin")
+        self.home = Path(self.place.name, "home")
+        self.plugin.mkdir()
+        (self.home / "Downloads").mkdir(parents=True)
+        (self.plugin / "package.json").write_text('{"version": "0.2.0"}')
+
+    def tearDown(self):
+        self.place.cleanup()
+
+    def served(self, body):
+        opener = unittest.mock.Mock()
+        opener.open.return_value = Answer(body)
+        return unittest.mock.patch.object(
+            updates.urllib.request, "build_opener", return_value=opener
+        )
+
+    def fetch(self, tag, digest):
+        url = f"{FILES}/{tag}/quicklayer-{tag}.zip"
+        return updates.download(self.plugin, str(self.home), url, f"quicklayer-{tag}.zip", digest)
+
+    def test_answers_the_release_package_with_its_digest(self):
+        shown = updates.found(packaged("v0.3.0"), "0.2.0")
+        self.assertEqual(
+            shown["package"],
+            {
+                "url": f"{FILES}/v0.3.0/quicklayer-v0.3.0.zip",
+                "name": "quicklayer-v0.3.0.zip",
+                "digest": "sha256:" + "a" * 64,
+            },
+        )
+        self.assertNotIn("package", updates.found(release("v0.3.0"), "0.2.0"))
+
+    def test_saves_a_newer_package_whose_digest_matches(self):
+        body = b"PK-zip"
+        digest = "sha256:" + updates.hashlib.sha256(body).hexdigest()
+        with self.served(body):
+            answer = self.fetch("v0.3.0", digest)
+        saved = self.home / "Downloads" / "quicklayer-v0.3.0.zip"
+        self.assertEqual(answer, {"ok": True, "path": str(saved)})
+        self.assertEqual(saved.read_bytes(), body)
+        with self.served(body):
+            self.assertTrue(
+                self.fetch("v0.3.0", digest)["path"].endswith("quicklayer-v0.3.0-2.zip")
+            )
+
+    def test_keeps_nothing_whose_digest_does_not_match(self):
+        with self.served(b"PK-other"):
+            answer = self.fetch("v0.3.0", "sha256:" + "0" * 64)
+        self.assertEqual(answer, {"ok": False, "error": "digest_mismatch"})
+        self.assertEqual(os.listdir(self.home / "Downloads"), [])
+
+    def test_refuses_before_asking_anything(self):
+        cases = [
+            (f"{FILES}/v0.3.0/quicklayer-v0.3.0.zip", "other.zip", "bad_name"),
+            ("https://example.com/quicklayer-v0.3.0.zip", "quicklayer-v0.3.0.zip", "untrusted_url"),
+            (
+                f"{FILES}/v0.3.0/../../x/quicklayer-v0.3.0.zip",
+                "quicklayer-v0.3.0.zip",
+                "untrusted_url",
+            ),
+            (f"{FILES}/v0.2.0/quicklayer-v0.2.0.zip", "quicklayer-v0.2.0.zip", "version_not_newer"),
+            (f"{FILES}/v0.1.9/quicklayer-v0.1.9.zip", "quicklayer-v0.1.9.zip", "version_not_newer"),
+        ]
+        with unittest.mock.patch.object(updates.urllib.request, "build_opener") as opener:
+            for url, name, error in cases:
+                answer = updates.download(
+                    self.plugin, str(self.home), url, name, "sha256:" + "a" * 64
+                )
+                self.assertEqual(answer, {"ok": False, "error": error}, url)
+            self.assertEqual(self.fetch("v0.3.0", ""), {"ok": False, "error": "digest_missing"})
+            self.assertEqual(
+                self.fetch("v0.3.0", "sha512:" + "a" * 128),
+                {"ok": False, "error": "digest_unsupported"},
+            )
+        opener.assert_not_called()
+
+    def test_saves_nothing_without_a_downloads_or_desktop_folder(self):
+        (self.home / "Downloads").rmdir()
+        answer = self.fetch("v0.3.0", "sha256:" + "a" * 64)
+        self.assertEqual(answer, {"ok": False, "error": "no_download_folder"})
+
+    def test_follows_a_redirect_only_to_the_release_hosts(self):
+        hosts = updates.FileHosts()
+        request = updates.urllib.request.Request(f"{FILES}/v0.3.0/quicklayer-v0.3.0.zip")
+        moved = "https://release-assets.githubusercontent.com/github-production-release-asset/1"
+        self.assertIsNotNone(hosts.redirect_request(request, None, 302, "Found", {}, moved))
+        for elsewhere in ["https://example.com/x.zip", "http://github.com/x.zip"]:
+            with self.assertRaises(ValueError):
+                hosts.redirect_request(request, None, 302, "Found", {}, elsewhere)
+
+
 class HomeFilesTest(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory()
