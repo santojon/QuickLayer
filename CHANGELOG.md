@@ -5,6 +5,10 @@ written when the version is released.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.2 - 2026-12-20
+
+- Draw the client's rows and buttons and follow the client's colours
+
 ## 0.2.1 - 2026-12-19
 
 - Download updates from the notice and use quicklayer-core 0.2.1
