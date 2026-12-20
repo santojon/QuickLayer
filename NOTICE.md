@@ -13,9 +13,12 @@ issue.
   `src/edition.tsx`) for the Quick Access panel, menus, dialogs, the statistics page's route,
   toasts and the calls to its Python backend, which the loader starts. Where the plugin's own way
   gives nothing, the loader stands in for it: its navigation moves to the statistics page and a
-  game's page, leaves a page and closes the side menus; its library gives the focus target and
-  the controller's button table; and its component in the client's tree draws the cards and the
-  sections in the Quick Access tabs. Nothing of the loader is bundled.
+  game's page, leaves a page and closes the side menus; its library gives the focus target, the
+  controller's button table, and the rows, buttons, text fields, choice row and section the UI
+  library draws where the client has none of them mounted; and its component in the client's tree
+  draws the cards and the sections in the Quick Access tabs. QuickLayer paints its own pieces with
+  the client's look, in the main window and in the Quick Access panel. Nothing of the loader is
+  bundled.
 
 ## Steam and SteamOS
 

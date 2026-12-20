@@ -6,6 +6,7 @@ import {
   createAppArt,
   createAppLifecycle,
   createAppStore,
+  createClientLook,
   createClientPlaces,
   createClientReact,
   createClientUi,
@@ -50,7 +51,13 @@ import {
   panelSections,
 } from "@shelveslabs/quicklayer-core/presentation";
 import type { ArtStore } from "@shelveslabs/data/art";
-import { isShRoot, ShProvider, ShSection, type ShSettingsSnapshot } from "@shelveslabs/ui";
+import {
+  type HostUiPort,
+  isShRoot,
+  ShProvider,
+  ShSection,
+  type ShSettingsSnapshot,
+} from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { cardActions } from "./actions";
@@ -82,7 +89,7 @@ import { panelSettings, type Settings, settingsOver } from "./settings";
 import { toastNotices, toastUpdates } from "./notices";
 import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
-import { tabSectionsPort } from "./tab-sections";
+import { type SectionFrame, tabSectionsPort } from "./tab-sections";
 import { updateToasts } from "./update-toasts";
 import { type Updates, updatesOver } from "./updates";
 import { type EditionUi, editionUi } from "./ui";
@@ -252,12 +259,7 @@ function SmallTitled(props: { label: string; children: ReactNode }) {
 }
 
 // A section's title, as the client's tabs draw their own above their rows.
-function Titled(props: {
-  ui: EditionContext["ui"];
-  label: string;
-  tab: QamTab;
-  children: ReactNode;
-}) {
+function Titled(props: { ui: HostUiPort; label: string; tab: QamTab; children: ReactNode }) {
   const Frame = props.tab === "quick-settings" ? SmallTitled : TitledSection;
   return (
     <ShProvider pluginId={PLUGIN_ID} ui={props.ui} surface="qam" css={libraryCss}>
@@ -266,18 +268,29 @@ function Titled(props: {
   );
 }
 
+/** Frames each section in the client's tabs. In Quick Settings the rows are the library's own,
+ *  full-width switches rather than the client's dialog controls; the rows take the frame's port. */
+export function sectionFrame(ui: Pick<EditionUi, "port" | "own">): SectionFrame {
+  return (label, body, tab) => (
+    <Titled ui={tab === "quick-settings" ? ui.own : ui.port} label={label} tab={tab}>
+      {body as ReactNode}
+    </Titled>
+  );
+}
+
 function TitledSection(props: { label: string; children: ReactNode }) {
   return <ShSection title={props.label}>{props.children}</ShSection>;
 }
 
 // The sections in the client's own tabs, drawn through the same roots as the cards.
-function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, react: unknown) {
+function tabsOf(
+  ctx: EditionContext,
+  places: ClientPlaces,
+  roots: CardRoots,
+  react: unknown,
+  frame: SectionFrame,
+) {
   const sections = createQuickAccessSections({ places, react, root: roots.rootIn });
-  const frame = (label: string, body: unknown, tab: QamTab) => (
-    <Titled ui={ctx.ui} label={label} tab={tab}>
-      {body as ReactNode}
-    </Titled>
-  );
   const tabs = nativeTabSections({
     port: tabSectionsPort(sections, NATIVE_AREAS, frame),
     settings: ctx.settings.port,
@@ -286,7 +299,7 @@ function tabsOf(ctx: EditionContext, places: ClientPlaces, roots: CardRoots, rea
     i18n: ctx.i18n,
     name: NAME,
     pluginId: PLUGIN_ID,
-    ui: ctx.ui,
+    // No port of their own: the rows take the frame's.
     css: libraryCss,
     names: ctx.names,
     art: ctx.art,
@@ -337,20 +350,19 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     lifecycle: createAppLifecycle({ global: scope }),
   };
   const keyboard = createOnScreenKeyboard({ global: scope });
-  const ui = editionUi(
-    createClientUi({ react, pluginRoot: isShRoot }),
-    loader.library,
-    warn,
-    (element) => client.main.focusOn(element).ok,
-    { open: (field, input) => keyboard.open(field, input) },
-  );
+  const ui = editionUi(createClientUi({ react, pluginRoot: isShRoot }), loader.library, warn, {
+    moveTo: (element) => client.main.focusOn(element).ok,
+    keyboard: { open: (field, input) => keyboard.open(field, input) },
+    // One look for every root, the main window's.
+    look: createClientLook({ global: scope }),
+  });
   ui.read();
   const images = storeImages();
   const clientReact = createClientReact({ global: scope });
   const roots = cardRoots(loader.routerHook, () => bindClientReact(clientReact), warn);
   const places = createClientPlaces({ pluginRoot: isShRoot });
   const plain = contextOf(loader, scope, settings, ui, images, client);
-  const sections = tabsOf(plain, places, roots, react);
+  const sections = tabsOf(plain, places, roots, react, sectionFrame(ui));
   const ownTab = ownTabOver({
     tab: createQuickAccessTab({ places, ...OWN_TAB }),
     places,

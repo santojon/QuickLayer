@@ -1,14 +1,24 @@
-import type { QuickAccessSectionMiss, QuickAccessSections } from "@open-gaming-tools/steam";
+import type {
+  ClientUi,
+  QuickAccessSectionMiss,
+  QuickAccessSections,
+} from "@open-gaming-tools/steam";
 import {
   createStore,
   memoryKeyValue,
   type NativeArea,
   type QamTab,
+  type TabSectionsPort,
 } from "@shelveslabs/quicklayer-core";
 import { nativeTabSections } from "@shelveslabs/quicklayer-core/presentation";
+import { ShProvider, ShToggleRow } from "@shelveslabs/ui";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { sectionFrame } from "../src/edition";
 import { settingsOver } from "../src/settings";
 import { anchorsOf, tabSectionsPort } from "../src/tab-sections";
+import { editionUi } from "../src/ui";
 
 const TABS: readonly QamTab[] = ["performance", "notifications", "quick-settings"];
 
@@ -32,6 +42,44 @@ function client(offer: (tab: string, anchor: string) => true | QuickAccessSectio
       for (const listener of listeners) listener();
     },
   };
+}
+
+// QuickLayer's sections over the port, with the capture on.
+function quickLayerTabs(port: TabSectionsPort) {
+  const settings = settingsOver(memoryKeyValue(), vi.fn());
+  const engine = {
+    state: createStore({ capture: "on" }),
+    current: () => null,
+    summary: vi.fn(),
+    setPaused: vi.fn(),
+  } as never;
+  const tabs = nativeTabSections({
+    port,
+    settings: settings.port,
+    engine,
+    lease: createStore({ state: { held: true } } as never),
+    i18n: { t: (key: string) => key, state: createStore({ tag: "en-US" }) } as never,
+    name: "QuickLayer",
+    pluginId: "quicklayer",
+  });
+  return { tabs, settings };
+}
+
+const nothingMounted = {
+  map: {},
+  read: async () => undefined,
+  subscribe: () => () => {},
+} as unknown as ClientUi;
+
+function ToggleField(p: { label: string }) {
+  return <div data-lent="toggle">{p.label}</div>;
+}
+
+function drawn(node: unknown) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(node as ReactNode));
+  return { host, unmount: () => act(() => root.unmount()) };
 }
 
 describe("the sections in the client's tabs", () => {
@@ -119,22 +167,7 @@ describe("the sections in the client's tabs", () => {
 
   it("places a section only with the integrations, the area's switch and the consent on", () => {
     const c = client(() => true);
-    const settings = settingsOver(memoryKeyValue(), vi.fn());
-    const engine = {
-      state: createStore({ capture: "on" }),
-      current: () => null,
-      summary: vi.fn(),
-      setPaused: vi.fn(),
-    } as never;
-    const tabs = nativeTabSections({
-      port: tabSectionsPort(c.sections, TABS),
-      settings: settings.port,
-      engine,
-      lease: createStore({ state: { held: true } } as never),
-      i18n: { t: (key: string) => key, state: createStore({ tag: "en-US" }) } as never,
-      name: "QuickLayer",
-      pluginId: "quicklayer",
-    });
+    const { tabs, settings } = quickLayerTabs(tabSectionsPort(c.sections, TABS));
     const drawn = () => c.draws.filter((d) => d[2] !== null).length;
     const area: NativeArea = "quick-settings";
     settings.port.set("nativeIntegrations", true);
@@ -143,6 +176,28 @@ describe("the sections in the client's tabs", () => {
     settings.port.set("nativeConsent", area);
     expect(tabs.state(area)).toBe("live");
     expect(drawn()).toBe(1);
+    tabs.stop();
+  });
+
+  it("draws the library's own switch in Quick Settings, where the panel draws the client's", () => {
+    const c = client(() => true);
+    const ui = editionUi(nothingMounted, { ToggleField }, vi.fn());
+    const { tabs, settings } = quickLayerTabs(tabSectionsPort(c.sections, TABS, sectionFrame(ui)));
+    for (const id of ["nativeIntegrations", "nativeQuickSettings"]) settings.port.set(id, true);
+    settings.port.set("nativeConsent", "quick-settings");
+    const section = drawn(c.draws.find((d) => d[0] === "quick-settings" && d[2] !== null)?.[2]);
+    expect(section.host.querySelector('[role="switch"]')?.textContent).toContain(
+      "panel.capture.label",
+    );
+    expect(section.host.querySelector("[data-lent]")).toBeNull();
+    const panel = drawn(
+      <ShProvider pluginId="quicklayer" ui={ui.port}>
+        <ShToggleRow label="Capture" checked onChange={() => {}} />
+      </ShProvider>,
+    );
+    expect(panel.host.querySelector("[data-lent]")?.textContent).toBe("Capture");
+    section.unmount();
+    panel.unmount();
     tabs.stop();
   });
 });

@@ -105,8 +105,9 @@ src/
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
 ├── portals.tsx         the roots of the cards and of the tab sections: the client's own, or a
 │                       portal drawn by a component the loader keeps in the client's tree
-├── ui.ts               the client pieces the UI library draws with, from the client first, and
-│                       the focus moved to the main window
+├── ui.ts               the client pieces the UI library draws with, from the client first and
+│                       the loader's library next, the client's look, and the focus moved to the
+│                       main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
 ├── context.ts          what the views are handed
 ├── shape.ts            reads of values whose shape is not known
@@ -130,6 +131,13 @@ removes the route and what Deck Shelves was offered, ends the engine's run and
 flushes the history. A loader does not always unload the copy it replaces, so
 each copy also leaves its teardown on the client's global object; the next
 copy runs it before it starts. A reload never leaves two copies recording.
+
+The UI library draws the client's own rows, buttons and fields where the client or the loader's
+library lends them, so a theme of the client's reaches them; the section in the client's Quick
+Settings tab keeps the library's own. Its own pieces take their colours, corners and font from the
+client's look, which the plugin hands the library once, read through `@open-gaming-tools/steam`;
+the library follows each change of the client's styles, and nothing follows them once the plugin
+unloads.
 
 React and the JSX runtime are the client's own: the bundle draws through the
 UI library's `host-react` stand-in, bound at each load to the React and

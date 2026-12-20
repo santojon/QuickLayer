@@ -15,6 +15,28 @@ const library = {
   MenuSeparator: () => null,
   showModal: vi.fn(),
   ConfirmModal: () => null,
+  DialogButton: () => null,
+  Field: () => null,
+  ToggleField: () => null,
+  SliderField: () => null,
+  TextField: () => null,
+  DropdownItem: () => null,
+  PanelSection: () => null,
+};
+
+const lentControls = {
+  "controls.ActionButton": library.DialogButton,
+  "controls.LabeledRow": library.Field,
+  "controls.ToggleRow": library.ToggleField,
+  "controls.SliderRow": library.SliderField,
+  "controls.TextInput": library.TextField,
+  "choice.PickerRow": library.DropdownItem,
+  "page.ControlGroup": library.PanelSection,
+};
+
+const memberAt = (port: object, path: string) => {
+  const [family, name] = path.split(".");
+  return (port as Record<string, Record<string, unknown> | undefined>)[family]?.[name];
 };
 
 function mountedWith(map: Partial<ClientUiMap>) {
@@ -44,6 +66,28 @@ function mountedWith(map: Partial<ClientUiMap>) {
   return { mounted: mounted as ClientUi & { read: typeof mounted.read }, change };
 }
 
+function lookOf(value: Record<string, unknown>) {
+  const listeners = new Set<(look: Record<string, unknown>) => void>();
+  const look = {
+    removed: 0,
+    source: {
+      read: () => value,
+      subscribe: (listener: (look: Record<string, unknown>) => void) => {
+        listeners.add(listener);
+        return () => {
+          look.removed += 1;
+          listeners.delete(listener);
+        };
+      },
+    },
+    change: (next: Record<string, unknown>) => {
+      for (const listener of listeners) listener(next);
+    },
+    listening: () => listeners.size,
+  };
+  return look;
+}
+
 describe("the pieces the UI library draws with", () => {
   it("takes the client's mounted members first and the loader's last", () => {
     const { mounted } = mountedWith({
@@ -58,13 +102,87 @@ describe("the pieces the UI library draws with", () => {
     expect(typeof ui.port.dialogs?.open).toBe("function");
   });
 
+  it("lends the library's rows, buttons, fields, picker row and section", () => {
+    const { port } = editionUi(mountedWith({}).mounted, library, vi.fn());
+    for (const [path, member] of Object.entries(lentControls)) {
+      expect(memberAt(port, path)).toBe(member);
+    }
+  });
+
+  it("lends nothing the library does not have", () => {
+    const { port } = editionUi(mountedWith({}).mounted, {}, vi.fn());
+    for (const path of [...Object.keys(lentControls), "focus.FocusTarget", "choice.ActionMenu"]) {
+      expect(memberAt(port, path)).toBeUndefined();
+    }
+    expect(port.choice?.openMenu).toBeUndefined();
+    expect(port.dialogs?.open).toBeUndefined();
+  });
+
+  it("draws the client's mounted toggle row before the library's", () => {
+    const clientToggle = () => null;
+    const { mounted } = mountedWith({ controls: { ToggleRow: clientToggle } });
+    const { port } = editionUi(mounted, library, vi.fn());
+    expect(port.controls?.ToggleRow).toBe(clientToggle);
+    expect(port.controls?.SliderRow).toBe(library.SliderField);
+  });
+
+  it("keeps the focus, the menu and the dialogs on its own port, and none of the rows", () => {
+    const clientToggle = () => null;
+    const { mounted, change } = mountedWith({});
+    const ui = editionUi(mounted, library, vi.fn(), { moveTo: () => true });
+    change({ controls: { ToggleRow: clientToggle } });
+    for (const path of Object.keys(lentControls)) expect(memberAt(ui.own, path)).toBeUndefined();
+    expect(ui.own.focus?.FocusTarget).toBe(libraryTarget);
+    expect(typeof ui.own.focus?.moveTo).toBe("function");
+    expect(ui.own.choice?.ActionMenu).toBe(library.Menu);
+    expect(ui.own.dialogs?.open).toBe(ui.port.dialogs?.open);
+    expect(ui.own.subscribe).toBe(ui.port.subscribe);
+    expect(ui.port.controls?.ToggleRow).toBe(clientToggle);
+  });
+
+  it("puts a lent row that threw aside and keeps the others", () => {
+    const warn = vi.fn();
+    const { port } = editionUi(mountedWith({}).mounted, library, warn);
+    port.reportFailure?.("controls.ToggleRow", "it threw");
+    expect(port.controls?.ToggleRow).toBeUndefined();
+    expect(port.controls?.ActionButton).toBe(library.DialogButton);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("hands the client's look to the library as the client reads it", () => {
+    const look = lookOf({ accent: "rgb(26, 159, 255)" });
+    const { port } = editionUi(mountedWith({}).mounted, library, vi.fn(), { look: look.source });
+    const heard = vi.fn();
+    port.clientLook?.subscribe(heard);
+    look.change({ accent: "rgb(255, 0, 128)" });
+    expect(port.clientLook?.read()).toEqual({ accent: "rgb(26, 159, 255)" });
+    expect(heard).toHaveBeenCalledWith({ accent: "rgb(255, 0, 128)" });
+  });
+
+  it("stops following the client's look when the plugin unloads", () => {
+    const look = lookOf({});
+    const ui = editionUi(mountedWith({}).mounted, library, vi.fn(), { look: look.source });
+    const remove = ui.port.clientLook?.subscribe(vi.fn());
+    ui.port.clientLook?.subscribe(vi.fn());
+    remove?.();
+    expect(look.listening()).toBe(1);
+    ui.stop();
+    expect(look.listening()).toBe(0);
+    remove?.();
+    expect(look.removed).toBe(2);
+  });
+
+  it("gives the library no look without the client's", () => {
+    expect(editionUi(mountedWith({}).mounted, library, vi.fn()).port.clientLook).toBeUndefined();
+  });
+
   it("opens the client's on-screen keyboard for a field, and nothing without one", () => {
     const { mounted } = mountedWith({});
     const opening = { ok: true as const, close: vi.fn() };
     const open = vi.fn(() => opening);
     const field = document.createElement("input");
     const input = { onKey: vi.fn() };
-    const ui = editionUi(mounted, library, vi.fn(), undefined, { open });
+    const ui = editionUi(mounted, library, vi.fn(), { keyboard: { open } });
     expect(ui.port.keyboard?.open?.(field, input)).toBe(opening);
     expect(open).toHaveBeenCalledWith(field, input);
     expect(editionUi(mounted, library, vi.fn()).port.keyboard).toBeUndefined();
@@ -95,6 +213,19 @@ describe("the pieces the UI library draws with", () => {
     expect(port.focus?.FocusTarget).toBe(clientTarget);
   });
 
+  it("tells the roots each time its members change, until the plugin unloads", () => {
+    const { mounted, change } = mountedWith({});
+    const ui = editionUi(mounted, library, vi.fn());
+    const changed = vi.fn();
+    ui.port.subscribe?.(changed);
+    change({ controls: { ToggleRow: () => null } });
+    ui.port.reportFailure?.("controls.ToggleRow", "it threw");
+    expect(changed).toHaveBeenCalledTimes(2);
+    ui.stop();
+    change({});
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
   it("puts a member that threw aside and warns once", () => {
     const { mounted } = mountedWith({ focus: { FocusTarget: clientTarget } });
     const warn = vi.fn();
@@ -108,7 +239,7 @@ describe("the pieces the UI library draws with", () => {
   it("moves the focus to the main window through the client, as the members change too", () => {
     const { mounted, change } = mountedWith({});
     const moveTo = vi.fn(() => true);
-    const ui = editionUi(mounted, library, vi.fn(), moveTo);
+    const ui = editionUi(mounted, library, vi.fn(), { moveTo });
     const card = document.createElement("div");
     expect(focusElement(ui.port, card)).toBe(true);
     expect(moveTo).toHaveBeenCalledWith(card);
