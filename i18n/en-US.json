@@ -7,6 +7,8 @@
   "update.downloading": "Downloading QuickLayer {version}…",
   "update.failed": "Download failed. Nothing was saved.",
   "update.failed.address": "The download's address isn't one of QuickLayer's releases. Nothing was saved.",
+  "update.failed.busy": "Another download is still on its way. Wait for it before trying again.",
+  "update.failed.channel": "This version isn't on the update channel you chose. Nothing was saved.",
   "update.failed.disk": "The file couldn't be written. Nothing was saved.",
   "update.failed.folder": "There's no Downloads or Desktop folder to save to. Nothing was saved.",
   "update.failed.installed": "The installed version couldn't be read. Nothing was saved.",

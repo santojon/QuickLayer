@@ -204,16 +204,12 @@ describe("the update's download", () => {
       expect(foundIn({ version: "1.2.0", page: PAGE, package: other })?.package).toBeUndefined();
   });
 
-  it("saves the package through the backend with its digest, and says where", async () => {
+  it("asks the backend for the version's package, and says where it was saved", async () => {
     const d = downloading(() => ({ ok: true, path: "/home/deck/Downloads/quicklayer-v1.2.0.zip" }));
     await settle();
     d.updates.open?.();
     await settle();
-    expect(d.call).toHaveBeenLastCalledWith("download_release", {
-      url: FILE,
-      name: "quicklayer-v1.2.0.zip",
-      digest: DIGEST,
-    });
+    expect(d.call).toHaveBeenLastCalledWith("download_release", { version: "1.2.0" });
     expect(d.said).toEqual([
       ["update.downloading", { version: "1.2.0" }],
       ["update.downloaded", { path: "/home/deck/Downloads/quicklayer-v1.2.0.zip" }],
@@ -225,9 +221,10 @@ describe("the update's download", () => {
     const cases: [() => unknown, string][] = [
       [() => ({ ok: false, error: "digest_mismatch" }), "update.unverified"],
       [() => ({ ok: false, error: "digest_unsupported" }), "update.unverified"],
-      [() => ({ ok: false, error: "untrusted_url" }), "update.failed.address"],
-      [() => ({ ok: false, error: "bad_name" }), "update.failed.address"],
       [() => ({ ok: false, error: "untrusted_redirect" }), "update.failed.address"],
+      [() => ({ ok: false, error: "not_offered" }), "update.failed.channel"],
+      [() => ({ ok: false, error: "busy" }), "update.failed.busy"],
+      [() => ({ ok: false, error: "no_package" }), "update.failed"],
       [() => ({ ok: false, error: "version_not_newer" }), "update.failed.version"],
       [() => ({ ok: false, error: "version_unknown" }), "update.failed.installed"],
       [() => ({ ok: false, error: "no_download_folder" }), "update.failed.folder"],
@@ -254,7 +251,7 @@ describe("the update's download", () => {
     const failures = Object.entries(EDITION_EN_US.messages).filter(([key]) =>
       key.startsWith("update.failed"),
     );
-    expect(failures).toHaveLength(10);
+    expect(failures).toHaveLength(12);
     for (const [key, english] of failures) {
       const portuguese = EDITION_PT_BR.messages[key as keyof typeof EDITION_PT_BR.messages];
       for (const text of [english, portuguese]) expect(text).not.toMatch(/[{_]/);

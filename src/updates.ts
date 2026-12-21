@@ -4,8 +4,9 @@
 // again, once an answer is older than AGAIN_MS. A check that fails, as at a start before the
 // network is up, is tried again after each of RETRIES_MS, until one answers. A dismissed version
 // stays out, on this device, until a newer one. The notice's button saves the release's package
-// in the Downloads folder through the backend, checked against its digest; only a release with
-// no package opens its page instead.
+// in the Downloads folder through the backend, which asks GitHub for that version's release again
+// and checks the package against the digest it gives; only a release with no package opens its
+// page instead.
 import { createStore, type KeyValue } from "@shelveslabs/quicklayer-core";
 import type { UpdateFound, UpdatesPort } from "@shelveslabs/quicklayer-core/presentation";
 import type { ShSettingsPort, ShSettingsSnapshot } from "@shelveslabs/ui";
@@ -40,6 +41,8 @@ export type UpdateText =
   | "update.downloaded"
   | "update.failed"
   | "update.failed.address"
+  | "update.failed.busy"
+  | "update.failed.channel"
   | "update.failed.disk"
   | "update.failed.folder"
   | "update.failed.installed"
@@ -79,9 +82,9 @@ const FAILURES = new Map<string, UpdateText>([
   ["digest_missing", "update.unverified"],
   ["digest_unsupported", "update.unverified"],
   ["digest_mismatch", "update.unverified"],
-  ["untrusted_url", "update.failed.address"],
-  ["bad_name", "update.failed.address"],
   ["untrusted_redirect", "update.failed.address"],
+  ["not_offered", "update.failed.channel"],
+  ["busy", "update.failed.busy"],
   ["version_not_newer", "update.failed.version"],
   ["version_unknown", "update.failed.installed"],
   ["no_download_folder", "update.failed.folder"],
@@ -98,17 +101,17 @@ function failed(code: string | undefined, say: Say): false {
   return false;
 }
 
-/** Saves the release's package through the backend and says how it went; the answer is whether
+/** Saves the version's package through the backend and says how it went; the answer is whether
  *  it was saved. Without a digest nothing is fetched. */
 async function saved(
   call: Call,
-  found: Package,
+  found: Release,
+  kept: Package,
   say: Say,
   onError: (error: unknown) => void,
 ): Promise<boolean> {
-  if (!found.digest) return failed("digest_missing", say);
-  const asked = { url: found.url, name: found.name, digest: found.digest };
-  const answer = await call("download_release", asked).catch(onError);
+  if (!kept.digest) return failed("digest_missing", say);
+  const answer = await call("download_release", { version: found.version }).catch(onError);
   const path = memberOf(answer, "ok") === true ? textOf(memberOf(answer, "path")) : undefined;
   if (!path) return failed(textOf(memberOf(answer, "error")), say);
   say("update.downloaded", { path });
@@ -179,7 +182,7 @@ export function updatesOver(
     downloading = true;
     tell("update.downloading", { version: found.version });
     try {
-      if (!(await saved(call, kept, tell, onError)))
+      if (!(await saved(call, found, kept, tell, onError)))
         onError(new Error(`the update ${found.version} was not saved`));
     } finally {
       downloading = false;

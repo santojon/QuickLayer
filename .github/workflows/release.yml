@@ -1,8 +1,10 @@
 name: Release
 
-# The package job checks and packs with a read-only token; the release job installs nothing,
-# attests the files the package job made and attaches them to the release, with the version's
-# CHANGELOG section as its notes.
+# A tag vX.Y.Z, which CI puts on the merge commit of a release pull request once its check passes
+# there. The package job checks that again, then checks and packs with a read-only token; the
+# release job installs nothing, takes only the files whose SHA-256 the package job gave, attests
+# them, verifies the attestations and publishes them as the GitHub release, with the version's
+# CHANGELOG section as its notes, once the uploaded files are the attested ones.
 
 on:
   push:
@@ -18,9 +20,13 @@ concurrency:
 jobs:
   package:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     outputs:
       version: ${{ steps.version.outputs.version }}
-      sha256: ${{ steps.sum.outputs.sha256 }}
+      sums: ${{ steps.sums.outputs.sums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +52,25 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # A tag on any other commit, or on one whose check did not pass, publishes nothing.
+      - name: Check the tag is on a merged release pull request that passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.merged_at != null
+            and .head.ref == \"release-prep/v$VERSION\" and .base.ref == \"main\")] | length")
+          if [ "$merged" = "0" ]; then
+            echo "::error::v$VERSION is not on the merge commit of the release-prep/v$VERSION pull request."
+            exit 1
+          fi
+          passed=" $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "success") | .name] | unique | join(" ")') "
+          if [[ "$passed" != *" check "* ]]; then
+            echo "::error::CI's check did not pass on $GITHUB_SHA."
+            exit 1
+          fi
+
       - name: Read the CHANGELOG section
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -65,17 +90,35 @@ jobs:
       - run: pnpm run build
       - run: pnpm run package
 
-      - id: sum
+      # One package, picked before anything is attested; the files beside it say what it is made of.
+      - name: Pick the package
+        id: package
+        run: python scripts/release_assets.py pick >> "$GITHUB_OUTPUT"
+
+      # The release job publishes only files with these sums.
+      - name: Sum the files
+        id: sums
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: echo "sha256=$(sha256sum "quicklayer-v$VERSION.zip" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          FILES: ${{ steps.package.outputs.files }}
+        run: |
+          mapfile -t files <<< "$FILES"
+          {
+            echo "sums<<SUMS"
+            sha256sum "${files[@]}"
+            echo "SUMS"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
-          path: |
-            quicklayer-v${{ steps.version.outputs.version }}.*
-            notes.md
+          path: ${{ steps.package.outputs.files }}
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
           if-no-files-found: error
           retention-days: 1
 
@@ -87,37 +130,87 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # Only the release scripts, which need nothing installed.
+      - name: Checkout the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/release_assets.py
+            scripts/verify-attestations.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
           path: ${{ runner.temp }}/package
 
-      - name: Check the zip is the one the package job made
-        env:
-          VERSION: ${{ needs.package.outputs.version }}
-          SHA256: ${{ needs.package.outputs.sha256 }}
-        run: |
-          actual=$(sha256sum "$RUNNER_TEMP/package/quicklayer-v$VERSION.zip" | cut -d ' ' -f 1)
-          if [ "$actual" != "$SHA256" ]; then
-            echo "::error::quicklayer-v$VERSION.zip is not the zip the package job made."
-            exit 1
-          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes
 
-      - name: Keep the notes apart from the files
-        run: mv "$RUNNER_TEMP/package/notes.md" "$RUNNER_TEMP/notes.md"
+      - name: Check the files are the ones the package job made
+        working-directory: ${{ runner.temp }}/package
+        env:
+          SUMS: ${{ needs.package.outputs.sums }}
+        run: printf '%s\n' "$SUMS" | sha256sum --check --strict
+
+      - name: Pick the package
+        id: package
+        run: python3 scripts/release_assets.py pick "$RUNNER_TEMP/package" >> "$GITHUB_OUTPUT"
+
+      # Keyless provenance for the package and the files beside it; a failure stops the release here.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.package.outputs.files }}
 
       # Check one by hand with `gh attestation verify <file> --repo santojon/QuickLayer`.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/package/*
+      - name: Verify the attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: ${{ steps.package.outputs.files }}
+        run: |
+          mapfile -t files <<< "$FILES"
+          bash scripts/verify-attestations.sh "${files[@]}"
 
-      - name: Create the GitHub release
+      # A draft until the uploaded files are the attested ones: nothing is public before that.
+      - name: Create the GitHub release as a draft
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.package.outputs.version }}
+          FILES: ${{ steps.package.outputs.files }}
         run: |
-          flags=()
+          mapfile -t files <<< "$FILES"
+          flags=(--draft)
           case "$VERSION" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "v$VERSION" "$RUNNER_TEMP"/package/* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "QuickLayer v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+          gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "QuickLayer v$VERSION" --notes-file "$RUNNER_TEMP/notes/notes.md" "${flags[@]}" > /dev/null
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id" | head -n 1)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Check the uploaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+          FILES: ${{ steps.package.outputs.files }}
+        run: |
+          set -euo pipefail
+          mapfile -t files <<< "$FILES"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" |
+            python3 scripts/release_assets.py match "${files[@]}"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false > /dev/null
+
+      - name: Remove the draft of a failed release
+        if: failure() && steps.release.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"

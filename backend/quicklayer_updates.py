@@ -1,6 +1,8 @@
 """The update check: QuickLayer's releases on GitHub, asked over HTTPS only when the user's check is
-on, for a version newer than the one installed, and the download of that release's package: only
-this project's release files, of a newer version, kept once their SHA-256 matches the release's."""
+on, for a version newer than the one installed, and the download of that release's package: the
+release asked for again by its tag, offered on the user's channel and newer than the installed
+version, its package's name and digest taken from that answer, one download at a time, the file
+kept once its SHA-256 matches."""
 
 import functools
 import hashlib
@@ -87,13 +89,14 @@ def release_file(url: Any) -> tuple[str, str] | None:
 
 
 def package(release: dict) -> dict[str, str] | None:
-    """The release's first .zip among its files, with its address and its digest as GitHub gives
-    it ("" when it gives none)."""
+    """The release's first .zip among its files, at its own address under the release's tag, with
+    its digest as GitHub gives it ("" when it gives none)."""
     for asset in release.get("assets") or []:
         if not isinstance(asset, dict):
             continue
         url, name = asset.get("browser_download_url"), asset.get("name")
-        if isinstance(name, str) and name.lower().endswith(".zip") and release_file(url):
+        own = release_file(url) == (release.get("tag_name"), name)
+        if own and name.lower().endswith(".zip"):
             digest = asset.get("digest")
             return {"url": url, "name": name, "digest": digest if isinstance(digest, str) else ""}
     return None
@@ -129,19 +132,24 @@ class Unmoved(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def ask() -> Any:
-    """The last thirty releases, as GitHub lists them."""
+def answer_of(address: str, seconds: float) -> Any:
+    """GitHub's answer about the releases at the address."""
     request = urllib.request.Request(
-        f"{RELEASES}?per_page=30",
+        address,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "QuickLayer"},
     )
     verified = urllib.request.HTTPSHandler(context=tls_context())
     opener = urllib.request.build_opener(verified, Unmoved)
-    with opener.open(request, timeout=ASK_SECONDS) as response:
+    with opener.open(request, timeout=seconds) as response:
         body = response.read(MAX_BODY + 1)
     if len(body) > MAX_BODY:
         raise ValueError("the releases' answer is larger than any list of releases")
     return json.loads(body)
+
+
+def ask() -> Any:
+    """The last thirty releases, as GitHub lists them."""
+    return answer_of(f"{RELEASES}?per_page=30", ASK_SECONDS)
 
 
 def latest(folder: Path, beta: bool) -> dict[str, str] | None:
@@ -160,6 +168,8 @@ STEP_SECONDS = 10
 MAX_PACKAGE = 64 * 1024 * 1024
 PIECE = 65536
 SHA256 = re.compile(r"sha256:([0-9a-f]{64})")
+# A second press, or a second panel, while a download runs saves nothing more.
+ONE_AT_A_TIME = threading.Lock()
 
 
 class Failed(ValueError):
@@ -295,18 +305,28 @@ def expected(digest: Any) -> str:
     return match.group(1)
 
 
-def refusal(url: Any, name: Any, installed_version: str) -> str:
-    """Why a download is refused before anything is asked; "" when it may run."""
-    file = release_file(url)
+def release_at(version: Any, deadline: Deadline) -> Any:
+    """The release of the version as GitHub gives it now, asked by its tag."""
+    tag = f"v{version}" if isinstance(version, str) else ""
+    if not re.fullmatch(SEGMENT, tag) or rank(version) is None or version.startswith("v"):
+        raise Failed("bad_version")
+    return answer_of(f"{RELEASES}/tags/{tag}", min(ASK_SECONDS, deadline.left()))
+
+
+def chosen(release: Any, beta: bool, installed_version: str) -> dict[str, str]:
+    """The release's package, while the release is offered on the user's channel and newer than
+    the installed version."""
+    if not offered(release, beta):
+        raise Failed("not_offered")
+    mine = rank(installed_version)
+    if mine is None:
+        raise Failed("version_unknown")
+    if rank(release["tag_name"]) <= mine:
+        raise Failed("version_not_newer")
+    file = package(release)
     if file is None:
-        return "untrusted_url"
-    tag, own = file
-    if name != own or not own.lower().endswith(".zip"):
-        return "bad_name"
-    mine, theirs = rank(installed_version), rank(tag)
-    if mine is None or theirs is None:
-        return "version_unknown"
-    return "" if theirs > mine else "version_not_newer"
+        raise Failed("no_package")
+    return file
 
 
 def download_folder(home: str) -> Path | None:
@@ -357,9 +377,8 @@ def stream(response, out, deadline: Deadline) -> str:
         out.write(piece)
 
 
-def fetched(url: str, folder: Path, name: str, sha256: str) -> Path:
+def fetched(url: str, folder: Path, name: str, sha256: str, deadline: Deadline) -> Path:
     """The release file saved under a free name in the folder, once its SHA-256 matches."""
-    deadline = Deadline(DOWNLOAD_SECONDS)
     request = urllib.request.Request(
         url, headers={"Accept": "application/octet-stream", "User-Agent": "QuickLayer"}
     )
@@ -391,15 +410,25 @@ def reason(error: Exception) -> str:
     return next((code for kind, code in CAUSES if isinstance(cause, kind)), "failed")
 
 
-def download(plugin: Path, home: str, url: Any, name: Any, digest: Any) -> dict[str, Any]:
-    """Saves a newer release's package in Downloads; the answer says where, or why not."""
-    refused = refusal(url, name, installed(plugin))
+def saved(plugin: Path, home: str, version: Any, beta: bool) -> dict[str, Any]:
     folder = download_folder(home)
     try:
-        if refused:
-            raise Failed(refused)
         if folder is None:
             raise Failed("no_download_folder")
-        return {"ok": True, "path": str(fetched(url, folder, name, expected(digest)))}
+        deadline = Deadline(DOWNLOAD_SECONDS)
+        file = chosen(release_at(version, deadline), beta, installed(plugin))
+        path = fetched(file["url"], folder, file["name"], expected(file["digest"]), deadline)
+        return {"ok": True, "path": str(path)}
     except (OSError, ValueError, http.client.HTTPException) as error:
         return {"ok": False, "error": reason(error)}
+
+
+def download(plugin: Path, home: str, version: Any, beta: bool) -> dict[str, Any]:
+    """Saves the package of a newer release offered on the channel in Downloads; the answer says
+    where, or why not."""
+    if not ONE_AT_A_TIME.acquire(blocking=False):
+        return {"ok": False, "error": "busy"}
+    try:
+        return saved(plugin, home, version, beta)
+    finally:
+        ONE_AT_A_TIME.release()

@@ -204,18 +204,21 @@ named arguments and run their file work off the loader's event loop:
 | `account_id` | 32 hex characters derived from the Steam ID with this install's secret |
 | `start_folder` | the folder the file picker starts in, inside the home folder |
 | `list_folder` | one folder's subfolders and files, without hidden ones, for the file picker |
-| `save_text`, `open_text` | the export and the import, only inside the home folder |
+| `save_text`, `open_text` | the export, under a name no file there holds, and the import of a `.json` or `.slvault` file, only inside the home folder |
 | `latest_release` | the newest release above the installed version, a pre-release only with `beta`, or nothing; with its package, the release's `.zip`, and the package's digest |
-| `download_release` | saves the package of a release newer than the installed one in `~/Downloads` (else `~/Desktop`), once its SHA-256 matches the release's digest: `{ok, path}`, or `{ok: false, error}` with a code the panel tells in a sentence of its own |
+| `download_release` | given a `version`, saves the package of that release, when it is newer than the installed one and offered on the channel the settings saved, in `~/Downloads` (else `~/Desktop`), once its SHA-256 matches the release's digest: `{ok, path}`, or `{ok: false, error}` with a code the panel tells in a sentence of its own |
 
 `latest_release` asks the network once: one HTTPS GET to GitHub's list of the
 repository's releases, with a 5 second limit, no redirect followed and an
-answer of at most 1 MiB. `download_release` runs only on the user's press: it
-takes only an address among this repository's release files, a `.zip` named as
-the address names it, of a version newer than the installed one, follows
-redirects only to GitHub's release hosts over HTTPS, stops at 64 MiB, and
-keeps the file under a name no file holds, only once its SHA-256 matches the
-release's digest. Without a digest nothing is fetched. The whole download ends
+answer of at most 1 MiB. `download_release` runs only on the user's press, one
+at a time: it asks GitHub for the version's release again by its tag, the same
+way, and takes from that answer the package, the release's `.zip` among this
+repository's release files, and its digest; a draft, a pre-release while the
+saved channel is the stable one, or a version not newer than the installed one
+is refused before anything is fetched. It follows redirects only to GitHub's
+release hosts over HTTPS, stops at 64 MiB, and keeps the file under a name no
+file holds, only once its SHA-256 matches the release's digest. Without a
+digest nothing is fetched. The whole download, the question included, ends
 within 25 seconds, inside the panel's 30 second limit for an answer: the name
 lookup, each connection, each redirect and each read gets only the time left,
 and none starts once it is gone, so the panel never says nothing was saved
@@ -228,7 +231,10 @@ Python's own. Neither runs what it fetches.
 The plugin's folder is the settings folder the loader gives it. Every write
 goes to a temporary file beside the target and is moved into place, so a
 reader sees the old file or the new one, never part of it. Names are checked
-against a fixed pattern, and an import larger than any history is refused.
+against a fixed pattern and must stay inside the folder once links are
+followed. A value, an export or an import larger than any history is refused,
+and a file is read only when it is a regular one, never past that size. The
+install's secret is made once, even by two first calls at the same time.
 [history.md](history.md) lists the files.
 
 The frontend gives up on a call that has waited 30 seconds, longer than any

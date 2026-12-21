@@ -35,6 +35,19 @@ def home() -> str:
     return str(Path.home())
 
 
+def beta_wanted() -> bool:
+    """The channel the panel's settings last saved; the stable one when they cannot be read."""
+    try:
+        saved = values().read("settings/values")
+    except (OSError, ValueError):
+        return False
+    return isinstance(saved, dict) and saved.get("betaChannel") is True
+
+
+def download(version: Any) -> dict[str, Any]:
+    return updates.download(Path(__file__).parent, home(), version, beta_wanted())
+
+
 class Plugin:
     async def read_value(self, *args: Any, **kwargs: Any) -> Any:
         return await asyncio.to_thread(values().read, named(args, kwargs)["name"])
@@ -69,15 +82,7 @@ class Plugin:
         return await asyncio.to_thread(updates.latest, Path(__file__).parent, beta)
 
     async def download_release(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        given = named(args, kwargs)
-        return await asyncio.to_thread(
-            updates.download,
-            Path(__file__).parent,
-            home(),
-            given.get("url"),
-            given.get("name"),
-            given.get("digest"),
-        )
+        return await asyncio.to_thread(download, named(args, kwargs).get("version"))
 
     async def _main(self) -> None:
         decky.logger.info(f"QuickLayer backend loaded; values in {values().folder}")
