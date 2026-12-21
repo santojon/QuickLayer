@@ -106,13 +106,16 @@ packing.
 `pnpm check`, `pnpm build` and `pnpm package`.
 
 The Prepare release workflow, started by hand from the branch to release, writes
-the CHANGELOG section and sets the version. Then it opens a release pull request,
-whose merge commit gets the tag, or, with `direct`, commits the release on the
-branch and pushes the tag itself, with the `SUBMIT_TOKEN` secret.
+the CHANGELOG section and sets the version. Then it opens a release pull request
+with the organization's GitHub App, so its checks run like any other pull
+request's. Once it is merged and CI passes on the merge commit, CI tags that
+commit.
 
-A release starts from a tag `v<version>` that matches `package.json`.
-`.github/workflows/release.yml` checks the tag, runs the same three steps and
-keeps the four files. A second job, with no install of its own, confirms the
-zip is the one the first job made, attests the four files to this repository's
-workflow and creates the GitHub release with them; a version with a `-` is
-published as a pre-release.
+A release starts from a tag `v<version>` that matches `package.json`, on the
+merge commit of a release pull request whose check passed; any other tag
+publishes nothing. `.github/workflows/release.yml` checks the tag, runs the same
+three steps and sums the four files. A second job, with no install of its own,
+takes only the files with those sums, attests them to this repository's
+workflow, verifies the attestations and uploads them to a draft release, which
+is published once the uploaded files are the attested ones; a version with a
+`-` is published as a pre-release.

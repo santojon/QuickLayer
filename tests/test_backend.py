@@ -64,6 +64,39 @@ class ValuesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.values.account_id("12345")
 
+    def test_two_first_ids_at_once_derive_from_one_secret(self):
+        made = []
+        real = files.keep_first
+
+        def late(path, text):
+            if not made:
+                made.append(text)
+                real(path, "0" * 64)
+            real(path, text)
+
+        with unittest.mock.patch.object(files, "keep_first", late):
+            first = self.values.account_id("76561198000000001")
+        self.assertEqual(Path(self.folder.name, "secret").read_text(), "0" * 64)
+        self.assertEqual(self.values.account_id("76561198000000001"), first)
+
+    def test_refuses_a_folder_linked_out_of_its_own(self):
+        with tempfile.TemporaryDirectory() as elsewhere:
+            Path(self.folder.name, "history").symlink_to(elsewhere)
+            with self.assertRaises(PermissionError):
+                self.values.write("history/raw", [])
+            with self.assertRaises(PermissionError):
+                self.values.read("history/raw")
+            self.assertEqual(os.listdir(elsewhere), [])
+
+    def test_refuses_a_value_larger_than_any_history(self):
+        with unittest.mock.patch.object(files, "MAX_READ", 8):
+            with self.assertRaises(ValueError):
+                self.values.write("history/raw", ["a long entry"])
+            self.values.write("history/raw", [1])
+            Path(self.folder.name, "history", "raw.json").write_text('["a long entry"]')
+            with self.assertRaises(ValueError):
+                self.values.read("history/raw")
+
 
 def release(tag, **more):
     return {"tag_name": tag, "draft": False, "prerelease": False, "body": "Notes", **more}
@@ -137,10 +170,11 @@ class UpdatesTest(unittest.TestCase):
 FILES = "https://github.com/santojon/QuickLayer/releases/download"
 
 
-def packaged(tag, digest="sha256:" + "a" * 64):
+def packaged(tag, digest="sha256:" + "a" * 64, **more):
     name = f"quicklayer-{tag}.zip"
     return release(
         tag,
+        **more,
         assets=[
             {"name": f"quicklayer-{tag}.sha256", "browser_download_url": f"{FILES}/{tag}/x.sha256"},
             {"name": name, "browser_download_url": f"{FILES}/{tag}/{name}", "digest": digest},
@@ -183,9 +217,12 @@ class DownloadTest(unittest.TestCase):
             updates.urllib.request, "build_opener", return_value=opener
         )
 
-    def fetch(self, tag, digest):
-        url = f"{FILES}/{tag}/quicklayer-{tag}.zip"
-        return updates.download(self.plugin, str(self.home), url, f"quicklayer-{tag}.zip", digest)
+    def fetch(self, tag, digest, beta=False, given=None):
+        answer = given or packaged(tag, digest)
+        with unittest.mock.patch.object(updates, "answer_of", return_value=answer) as asked:
+            done = updates.download(self.plugin, str(self.home), tag.lstrip("v"), beta)
+        self.asked = asked
+        return done
 
     def test_answers_the_release_package_with_its_digest(self):
         shown = updates.found(packaged("v0.3.0"), "0.2.0")
@@ -218,30 +255,58 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(answer, {"ok": False, "error": "digest_mismatch"})
         self.assertEqual(os.listdir(self.home / "Downloads"), [])
 
-    def test_refuses_before_asking_anything(self):
+    def test_asks_the_release_again_by_its_tag(self):
+        with self.served(b"PK-zip"):
+            self.fetch("v0.3.0", "sha256:" + "0" * 64)
+        address = self.asked.call_args.args[0]
+        self.assertEqual(address, f"{updates.RELEASES}/tags/v0.3.0")
+
+    def test_takes_the_name_and_the_digest_from_the_release_itself(self):
+        body = b"PK-zip"
+        digest = "sha256:" + updates.hashlib.sha256(body).hexdigest()
+        moved = packaged("v0.3.0", digest)
+        moved["assets"][1]["name"] = "elsewhere.zip"
+        with self.served(body):
+            self.assertEqual(self.fetch("v0.3.0", digest, given=moved)["error"], "no_package")
+            self.assertTrue(self.fetch("v0.3.0", digest)["ok"])
+
+    def test_refuses_a_version_that_is_not_one(self):
+        for version in ["latest", "v0.3.0", "0.3.0/../x", None, 3]:
+            with unittest.mock.patch.object(updates, "answer_of") as asked:
+                answer = updates.download(self.plugin, str(self.home), version, False)
+            self.assertEqual(answer, {"ok": False, "error": "bad_version"}, version)
+            asked.assert_not_called()
+
+    def test_refuses_what_the_release_does_not_allow_before_fetching_anything(self):
         cases = [
-            (f"{FILES}/v0.3.0/quicklayer-v0.3.0.zip", "other.zip", "bad_name"),
-            ("https://example.com/quicklayer-v0.3.0.zip", "quicklayer-v0.3.0.zip", "untrusted_url"),
-            (
-                f"{FILES}/v0.3.0/../../x/quicklayer-v0.3.0.zip",
-                "quicklayer-v0.3.0.zip",
-                "untrusted_url",
-            ),
-            (f"{FILES}/v0.2.0/quicklayer-v0.2.0.zip", "quicklayer-v0.2.0.zip", "version_not_newer"),
-            (f"{FILES}/v0.1.9/quicklayer-v0.1.9.zip", "quicklayer-v0.1.9.zip", "version_not_newer"),
+            (packaged("v0.3.0", prerelease=True), False, "not_offered"),
+            (packaged("v0.3.0", draft=True), True, "not_offered"),
+            (packaged("v0.2.0"), False, "version_not_newer"),
+            (packaged("v0.1.9"), False, "version_not_newer"),
+            (packaged("v0.3.0", ""), False, "digest_missing"),
+            (packaged("v0.3.0", "sha512:" + "a" * 128), False, "digest_unsupported"),
+            (release("v0.3.0"), False, "no_package"),
         ]
         with unittest.mock.patch.object(updates.urllib.request, "build_opener") as opener:
-            for url, name, error in cases:
-                answer = updates.download(
-                    self.plugin, str(self.home), url, name, "sha256:" + "a" * 64
-                )
-                self.assertEqual(answer, {"ok": False, "error": error}, url)
-            self.assertEqual(self.fetch("v0.3.0", ""), {"ok": False, "error": "digest_missing"})
-            self.assertEqual(
-                self.fetch("v0.3.0", "sha512:" + "a" * 128),
-                {"ok": False, "error": "digest_unsupported"},
-            )
+            for given, beta, error in cases:
+                tag = given["tag_name"]
+                answer = self.fetch(tag, "", beta, given)
+                self.assertEqual(answer, {"ok": False, "error": error}, error)
         opener.assert_not_called()
+
+    def test_takes_a_pre_release_on_the_beta_channel(self):
+        body = b"PK-zip"
+        digest = "sha256:" + updates.hashlib.sha256(body).hexdigest()
+        beta = packaged("v0.3.0-beta.1", digest, prerelease=True)
+        with self.served(body):
+            self.assertTrue(self.fetch("v0.3.0-beta.1", digest, True, beta)["ok"])
+
+    def test_takes_one_download_at_a_time(self):
+        with updates.ONE_AT_A_TIME:
+            answer = self.fetch("v0.3.0", "sha256:" + "a" * 64)
+        self.assertEqual(answer, {"ok": False, "error": "busy"})
+        self.asked.assert_not_called()
+        self.assertFalse(updates.ONE_AT_A_TIME.locked())
 
     def test_saves_nothing_without_a_downloads_or_desktop_folder(self):
         (self.home / "Downloads").rmdir()
@@ -427,6 +492,36 @@ class HomeFilesTest(unittest.TestCase):
         self.assertEqual(len(listed["entries"]), files.MAX_ENTRIES)
         self.assertTrue(listed["truncated"])
 
+    def test_never_saves_over_a_file_already_there(self):
+        Path(self.root, "quicklayer-history.json").write_text("kept")
+        name = files.save_text(self.root, self.root, "quicklayer-history.json", "{}")
+        self.assertEqual(name, "quicklayer-history-2.json")
+        self.assertEqual(Path(self.root, "quicklayer-history.json").read_text(), "kept")
+        self.assertEqual(Path(self.root, name).read_text(), "{}")
+
+    def test_saves_only_into_a_folder_there(self):
+        with self.assertRaises(NotADirectoryError):
+            files.save_text(self.root, str(Path(self.root, "missing")), "history.json", "{}")
+        self.assertFalse(Path(self.root, "missing").exists())
+
+    def test_leaves_no_file_when_an_export_is_too_large(self):
+        with unittest.mock.patch.object(files, "MAX_READ", 4):
+            with self.assertRaises(ValueError):
+                files.save_text(self.root, self.root, "history.json", '{"a":1}')
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_opens_only_a_history_or_backup_file(self):
+        Path(self.root, "notes.txt").write_text("{}")
+        with self.assertRaises(ValueError):
+            files.open_text(self.root, str(Path(self.root, "notes.txt")))
+
+    def test_opens_no_pipe_or_folder_under_a_history_name(self):
+        os.mkfifo(Path(self.root, "pipe.json"))
+        Path(self.root, "folder.json").mkdir()
+        for name in ["pipe.json", "folder.json"]:
+            with self.assertRaises((ValueError, OSError), msg=name):
+                files.open_text(self.root, str(Path(self.root, name)))
+
     def test_refuses_a_file_larger_than_any_history(self):
         big = Path(self.root, "big.json")
         big.write_bytes(b" " * (files.MAX_READ + 1))
@@ -458,6 +553,20 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(run(self.plugin.read_value(name="settings/values")), {"a": 1})
         stored = Path(self.folder.name, "settings", "values.json").read_text()
         self.assertEqual(json.loads(stored), {"a": 1})
+
+    def test_downloads_on_the_channel_the_settings_saved(self):
+        run = asyncio.run
+        import main
+
+        with unittest.mock.patch.object(main.updates, "download", return_value={}) as download:
+            run(self.plugin.download_release({"version": "0.3.0", "beta": True}))
+            beta = {"name": "settings/values", "value": {"betaChannel": True}}
+            run(self.plugin.write_value(beta))
+            run(self.plugin.download_release(version="0.3.0-beta.1"))
+            Path(self.folder.name, "settings", "values.json").write_text("{")
+            run(self.plugin.download_release({"version": "0.3.0"}))
+        given = [(call.args[2], call.args[3]) for call in download.call_args_list]
+        self.assertEqual(given, [("0.3.0", False), ("0.3.0-beta.1", True), ("0.3.0", False)])
 
     def test_starts_the_picker_at_home_for_a_folder_not_there(self):
         missing = "~/no-such-folder-here"

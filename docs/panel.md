@@ -44,7 +44,8 @@ in all: after 3, 10, 20 and 40 seconds and then each minute. **Beta channel**
 includes the test versions. A newer version shows at the top of the panel, puts
 a dot on the panel's icon and comes once as a notification. **Download** saves
 the release's package in Downloads, checked against the release's digest, and
-says where; a failed download says why. Only a release with no package opens
+says where; a failed download says why, and a second press while one runs
+saves nothing more. Only a release with no package opens
 its page in the browser. **Dismiss** hides it until the next one.
 
 ## Own tab

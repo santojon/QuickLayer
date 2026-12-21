@@ -7,6 +7,8 @@
   "update.downloading": "Baixando o QuickLayer {version}…",
   "update.failed": "Falha no download. Nada foi salvo.",
   "update.failed.address": "O endereço do download não é de uma versão do QuickLayer. Nada foi salvo.",
+  "update.failed.busy": "Outro download ainda está a caminho. Espere ele terminar antes de tentar de novo.",
+  "update.failed.channel": "Esta versão não está no canal de atualização escolhido. Nada foi salvo.",
   "update.failed.disk": "Não foi possível gravar o arquivo. Nada foi salvo.",
   "update.failed.folder": "Não há pasta Downloads nem Desktop onde salvar. Nada foi salvo.",
   "update.failed.installed": "Não foi possível ler a versão instalada. Nada foi salvo.",

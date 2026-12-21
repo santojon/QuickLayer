@@ -54,19 +54,23 @@ Usually out of scope, unless they lead to a practical exploit:
   one HTTPS GET with no cookie or token, its certificate verified, a 5 second
   limit, no redirect followed and an answer of at most 1 MiB. It reads the
   versions and each release's package and digest. Only when you press
-  **Download** does the backend fetch that package, from this repository's
-  release files and GitHub's release hosts alone, of a version newer than the
-  installed one, and keep it in Downloads once its SHA-256 matches the
-  release's digest; you install it yourself.
+  **Download** does the backend ask GitHub for that version's release again,
+  take the package's name and digest from that answer, and fetch the package,
+  one download at a time, from this repository's release files and GitHub's
+  release hosts alone, of a version newer than the installed one and offered
+  on the channel you chose, and keep it in Downloads once its SHA-256 matches
+  the release's digest; you install it yourself.
 - **Files.** The backend keeps the history and the settings as JSON files in
   the folder the loader gives the plugin, one file per key, each written to a
   temporary file and moved into place. A key's name must be a short
-  `folder/key` of lowercase letters, digits and dashes, so a call cannot
-  reach a path outside that folder.
+  `folder/key` of lowercase letters, digits and dashes, and its file must stay
+  in that folder after following any symbolic link, so a call cannot reach a
+  path outside it. A value larger than 16 MiB is neither written nor read.
 - **Exports and imports stay in your home folder.** An export or backup is
   written only to a folder inside your home folder, after following any
-  symbolic link, under a plain file name ending in `.json` or `.slvault`. An
-  import or restore reads only a file inside your home folder, up to 16 MiB;
+  symbolic link, under a plain file name ending in `.json` or `.slvault`, never
+  over a file already there. An import or restore reads only a regular file
+  inside your home folder ending in `.json` or `.slvault`, up to 16 MiB;
   a restore shows what the file holds before anything changes, and a restore
   point is saved before each import and restore.
 - **Your Steam account ID is not stored.** The backend turns it into a

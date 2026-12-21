@@ -3,11 +3,13 @@ history's export and import, only inside the user's home folder; and the account
 a secret of this install's."""
 
 import hashlib
+import heapq
 import hmac
 import json
 import os
 import re
 import secrets
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -16,8 +18,10 @@ from typing import Any
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}$")
 STEAM_ID = re.compile(r"^7656119\d{10}$")
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}\.(json|slvault)$")
-# The largest history or backup file the import reads; both keep themselves far below it.
+# The largest history or backup file the import reads, and the largest value or export written;
+# all of them keep themselves far below it.
 MAX_READ = 16 * 1024 * 1024
+OPENED = (".json", ".slvault")
 # The most entries a folder's listing gives the picker.
 MAX_ENTRIES = 500
 
@@ -38,6 +42,39 @@ def write_atomically(path: Path, text: str) -> None:
         raise
 
 
+def checked_size(text: str) -> str:
+    if len(text.encode("utf-8")) > MAX_READ:
+        raise ValueError("the text is larger than any history")
+    return text
+
+
+def read_bounded(path: Path) -> str:
+    """A regular file's text, read only up to MAX_READ: a file that grows past it, or that is not
+    a regular file once opened (a pipe, a device, a link put in its place), is refused."""
+    handle = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(handle, "rb") as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise ValueError("not a regular file")
+        body = source.read(MAX_READ + 1)
+    if len(body) > MAX_READ:
+        raise ValueError("the file is larger than any history")
+    return body.decode("utf-8")
+
+
+def free_path(folder: Path, name: str) -> Path:
+    """Claims the first of the name, then <stem>-2<ext> and on, that no file in the folder
+    holds."""
+    stem, extension = os.path.splitext(name)
+    for candidate in [name, *(f"{stem}-{n}{extension}" for n in range(2, 100))]:
+        path = folder / candidate
+        try:
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        except FileExistsError:
+            continue
+        return path
+    raise FileExistsError("no free name for the file")
+
+
 class Values:
     """The plugin's values under its folder."""
 
@@ -45,18 +82,23 @@ class Values:
         self.folder = Path(folder)
 
     def _path(self, name: str) -> Path:
+        """The value's file, while it stays inside the folder once links are followed."""
         if not NAME.match(name):
             raise ValueError(f"not a value's name: {name!r}")
-        return self.folder.joinpath(*name.split("/")).with_suffix(".json")
+        path = self.folder.joinpath(*name.split("/")).with_suffix(".json")
+        if not path.resolve().is_relative_to(self.folder.resolve()):
+            raise PermissionError("outside the plugin's folder")
+        return path
 
     def read(self, name: str) -> Any:
         path = self._path(name)
         if not path.is_file():
             return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read_bounded(path))
 
     def write(self, name: str, value: Any) -> None:
-        write_atomically(self._path(name), json.dumps(value, separators=(",", ":")))
+        text = checked_size(json.dumps(value, separators=(",", ":")))
+        write_atomically(self._path(name), text)
 
     def remove(self, name: str) -> None:
         self._path(name).unlink(missing_ok=True)
@@ -69,10 +111,27 @@ class Values:
         return hmac.new(self._secret(), steam_id.encode(), hashlib.sha256).hexdigest()[:32]
 
     def _secret(self) -> bytes:
+        """The install's secret, made once: two first calls at the same time keep the same one."""
         path = self.folder / "secret"
         if not path.is_file():
-            write_atomically(path, secrets.token_hex(32))
+            keep_first(path, secrets.token_hex(32))
         return path.read_text(encoding="utf-8").strip().encode()
+
+
+def keep_first(path: Path, text: str) -> None:
+    """Writes the file whole beside its place and links it there only while none is there yet."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        os.link(temporary, path)
+    except FileExistsError:
+        pass
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def inside(home: str, path: str) -> Path:
@@ -84,19 +143,29 @@ def inside(home: str, path: str) -> Path:
 
 
 def save_text(home: str, folder: str, name: str, text: str) -> str:
-    """Saves the export in the folder picked under a name of its own; answers the name used."""
+    """Saves the export in the folder picked under a name no file there holds, the one asked for
+    or <stem>-2 and on, never over another file; answers the name used."""
     if not FILE_NAME.match(name):
         raise ValueError(f"not a file name for the export: {name!r}")
-    target = inside(home, folder) / name
-    write_atomically(target, text)
+    place = inside(home, folder)
+    if not place.is_dir():
+        raise NotADirectoryError("not a folder")
+    target = free_path(place, name)
+    try:
+        write_atomically(target, checked_size(text))
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
     return target.name
 
 
 def open_text(home: str, path: str) -> str:
+    """A history or backup file's text: a regular file inside the home folder with one of their
+    endings, no larger than MAX_READ."""
     target = inside(home, path)
-    if target.stat().st_size > MAX_READ:
-        raise ValueError("the file is larger than any history")
-    return target.read_text(encoding="utf-8")
+    if target.suffix.lower() not in OPENED:
+        raise ValueError("not a history or backup file")
+    return read_bounded(target)
 
 
 def start_folder(home: str, path: str) -> str:
@@ -118,14 +187,16 @@ def list_folder(home: str, path: str) -> dict[str, Any]:
     """A folder inside the home folder for the picker: its folders, then its files, by name,
     without the hidden ones."""
     folder = inside(home, path)
-    shown = sorted(
-        (p for p in folder.iterdir() if not p.name.startswith(".")),
-        key=lambda p: (not p.is_dir(), p.name.lower()),
-    )
+    # Only the first entries in order are kept while the folder is read, however many it holds.
+    with os.scandir(folder) as found:
+        visible = (e for e in found if not e.name.startswith("."))
+        shown = heapq.nsmallest(
+            MAX_ENTRIES + 1, visible, key=lambda e: (not e.is_dir(), e.name.lower())
+        )
     top = folder == Path(home).resolve()
     return {
         "path": str(folder),
         "parent": None if top else str(folder.parent),
-        "entries": [entry(p) for p in shown[:MAX_ENTRIES]],
+        "entries": [entry(Path(e.path)) for e in shown[:MAX_ENTRIES]],
         "truncated": len(shown) > MAX_ENTRIES,
     }
