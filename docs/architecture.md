@@ -63,7 +63,7 @@ flowchart TB
 | `ClientPlaytime` | `src/art.ts` | the client's own total for a game, beside QuickLayer's |
 | `ArtSource` | `src/art.ts` | each card's art, the client's copy of a file first, then the store's |
 | `HistoryFiles` | `src/files.ts` | the user's folders and the export file in them, through the backend; the core draws the picker |
-| notices | `src/notices.ts`, `src/loader.ts` | the core's notices and the update notice on the first toaster lent: the entry's object, the connected one, then the library's; with none, only the log |
+| notices | `src/notices.ts`, `src/loader.ts` | the core's notices and the update notice on the first toaster lent: the entry's object, the connected one, then the library's; with none, only the log. Each carries the core's notice picture in place of the logo |
 | `TabSectionsPort` | `src/tab-sections.ts` | the places in the client's Performance and Quick Settings tabs, from `@open-gaming-tools/steam`'s Quick Access sections, and the sections drawn there |
 | `CardActions` | `src/actions.ts` | what a card does: the statistics, the game's page and its start through the client's own calls (else the page by its path), back to the running game, leaving the game out |
 | `OwnTabPort` | `src/own-tab.ts` | QuickLayer's own tab in the Quick Access strip, from `@open-gaming-tools/steam`, while the panel's switch is on, once the client's Quick Access strip is drawn |

@@ -16,9 +16,9 @@ The **Cards** section of the panel sets how they are drawn:
 
 - **Layout**: stacked beside the menu, a centered list, or a centered grid of 2,
   3, 4 or 6 blocks (**Grid size**), with the text below or beside the picture.
-- **Picture on each card** and **Picture in the grid**: the game's icon, cover
-  or banner, or an icon for the kind of card; with **Show icons** off, the cards
-  have none.
+- **Picture on each card**, **Picture in the list** and **Picture in the grid**,
+  one for each layout: the game's icon, cover or banner, or an icon for the kind
+  of card; with **Show icons** off, the cards have none.
 - **Cards' look**: native, like the client's own surfaces, or QuickLayer's
   clean one.
 - **Show the game running now** keeps the first card for the current session.

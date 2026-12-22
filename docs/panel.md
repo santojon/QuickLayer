@@ -33,6 +33,8 @@ own, each kind with its own switch: a session reaching a length you set, the
 battery running low in a game, a session's end with its time and the game's
 week, and a session that could not be saved. The length and the battery tell
 once per session, and only the copy of QuickLayer that records play tells.
+Each notification shows the game's icon with the kind marked at its corner,
+and the kind's icon alone when there is no game or no icon for it.
 
 ## Updates
 

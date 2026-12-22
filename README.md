@@ -146,7 +146,8 @@ of the Shelves Labs site says what each screen does.
   and shows that copy's history; it takes over, with that history, when the
   first one stops.
 - A long session, a low battery, a session's summary and a failed save can
-  show as the client's own notifications, each one turned on by you.
+  show as the client's own notifications, each one turned on by you, with the
+  game's icon and the kind of notice.
 - With **Check for updates** on, the panel's icon and a notification say when
   a newer QuickLayer is out, on the beta channel too if you choose it.
 - English and Brazilian Portuguese, following the client's language.
