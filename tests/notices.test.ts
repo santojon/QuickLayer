@@ -4,10 +4,10 @@ import {
   type LeaseState,
   memoryKeyValue,
 } from "@shelveslabs/quicklayer-core";
+import { NoticeImage } from "@shelveslabs/quicklayer-core/presentation";
 import { describe, expect, it, vi } from "vitest";
 import type { EditionContext } from "../src/context";
 import { toastNotices, toastUpdates } from "../src/notices";
-import { Logo } from "../src/panel";
 import { settingsOver } from "../src/settings";
 
 const ON = { showNotices: true, noticeSaveFailed: true };
@@ -64,13 +64,40 @@ describe("the notices on the loader's toaster", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it("shows the plugin's logo beside the notice", () => {
+  it("shows the notice's kind beside a notice about no game", () => {
     const s = standIn(true);
     const toast = vi.fn((_: unknown) => true);
     toastNotices(s.ctx, toast, s.settings, vi.fn());
     s.fail();
-    const logo = toast.mock.calls[0]?.[0] as { logo: { type: unknown } };
-    expect(logo.logo.type).toBe(Logo);
+    const logo = toast.mock.calls[0]?.[0] as { logo: { type: unknown; props: unknown } };
+    expect(logo.logo.type).toBe(NoticeImage);
+    expect(logo.logo.props).toEqual({ kind: "save-failed" });
+  });
+
+  it("shows the game's picture with the kind beside a notice about a game", () => {
+    const s = standIn(true);
+    let current = { appId: 7, start: 1, activeMs: 0, uncertainMs: 0, startUncertain: false };
+    const state = createStore({ saveFailed: false, tick: 0 });
+    const art = { request: vi.fn() };
+    const ctx = {
+      ...s.ctx,
+      engine: {
+        state,
+        current: () => current,
+        detail: () => ({ sessions: [] }),
+      } as unknown as Engine,
+      art,
+    } as unknown as EditionContext;
+    s.settings.port.set("noticeDuration", true);
+    s.settings.port.set("noticeDurationMinutes", 15);
+    const toast = vi.fn((_: unknown) => true);
+    toastNotices(ctx, toast, s.settings, vi.fn());
+    current = { ...current, activeMs: 16 * 60_000 };
+    state.set({ saveFailed: false, tick: 1 });
+    const logo = toast.mock.calls[0]?.[0] as { logo: { type: unknown; props: unknown } };
+    expect(logo.logo.type).toBe(NoticeImage);
+    expect(logo.logo.props).toEqual({ kind: "duration", appId: 7, art });
+    expect(art.request).toHaveBeenCalledWith([7]);
   });
 
   it.each([
@@ -100,6 +127,9 @@ describe("the update notice", () => {
     state.set({ found: null });
     expect(toast).toHaveBeenCalledOnce();
     expect(toast.mock.calls[0]?.[0]).toMatchObject({ body: "notice.update 1.2.0" });
+    const logo = toast.mock.calls[0]?.[0] as { logo: { type: unknown; props: unknown } };
+    expect(logo.logo.type).toBe(NoticeImage);
+    expect(logo.logo.props).toEqual({ kind: "update" });
     stop?.();
     expect(toastUpdates({} as EditionContext, toast)).toBeUndefined();
   });

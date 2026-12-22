@@ -1,12 +1,12 @@
 // The notices the user turned on, as toasts on the loader's toaster, only while this copy records
-// play here: the copy that holds the capture is the one that tells.
+// play here: the copy that holds the capture is the one that tells. Each toast shows the game's
+// icon with the notice's kind marked on it, or the kind's icon alone.
 import { followNotices, type Notice, noticeRules } from "@shelveslabs/quicklayer-core";
-import { noticeText } from "@shelveslabs/quicklayer-core/presentation";
+import { NoticeImage, noticeImage, noticeText } from "@shelveslabs/quicklayer-core/presentation";
 import { createElement } from "react";
 import { type EditionContext, NAME } from "./context";
 import type { Loader } from "./loader";
 import type { Settings } from "./settings";
-import { Logo } from "./panel";
 
 /** Follows the notices; where the loader lends no toaster, each one only goes to the log. */
 export function toastNotices(
@@ -18,7 +18,7 @@ export function toastNotices(
   const rules = () => (ctx.lease.get().state?.held ? noticeRules(settings.port.get()) : null);
   const show = (notice: Notice) => {
     const text = noticeText(notice, ctx.i18n.t, NAME, ctx.names);
-    if (!toast({ ...text, logo: createElement(Logo) }))
+    if (!toast({ ...text, logo: noticeImage(notice, ctx.art) }))
       warn("no toaster for the notice", text.body);
   };
   return followNotices(ctx.engine, { notify: show }, rules, (error) =>
@@ -41,7 +41,7 @@ export function toastUpdates(
     toast({
       title: NAME,
       body: ctx.i18n.t("notice.update", { version: found.version }),
-      logo: createElement(Logo),
+      logo: createElement(NoticeImage, { kind: "update" }),
     });
   });
 }
