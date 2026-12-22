@@ -134,7 +134,8 @@ copy runs it before it starts. A reload never leaves two copies recording.
 
 The UI library draws the client's own rows, buttons and fields where the client or the loader's
 library lends them, so a theme of the client's reaches them; the section in the client's Quick
-Settings tab keeps the library's own. Its own pieces take their colours, corners and font from the
+Settings tab keeps the library's own, and the one in its Performance tab keeps the library's own
+in the library's colours, as 0.2.1 drew it. Its own pieces take their colours, corners and font from the
 client's look, which the plugin hands the library once, read through `@open-gaming-tools/steam`;
 the library follows each change of the client's styles, and nothing follows them once the plugin
 unloads.

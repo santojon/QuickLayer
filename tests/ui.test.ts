@@ -172,6 +172,22 @@ describe("the pieces the UI library draws with", () => {
     expect(look.removed).toBe(2);
   });
 
+  it("keeps a plain port with its own rows and without the client's look", () => {
+    const look = lookOf({ accent: "rgb(26, 159, 255)" });
+    const clientToggle = () => null;
+    const { mounted, change } = mountedWith({});
+    const ui = editionUi(mounted, library, vi.fn(), { look: look.source, moveTo: () => true });
+    change({ controls: { ToggleRow: clientToggle } });
+    for (const path of Object.keys(lentControls)) expect(memberAt(ui.plain, path)).toBeUndefined();
+    expect(ui.plain.clientLook).toBeUndefined();
+    expect(ui.own.clientLook).toBe(ui.port.clientLook);
+    expect(ui.plain.focus?.FocusTarget).toBe(libraryTarget);
+    expect(typeof ui.plain.focus?.moveTo).toBe("function");
+    expect(ui.plain.choice?.ActionMenu).toBe(library.Menu);
+    expect(ui.plain.subscribe).toBe(ui.port.subscribe);
+    expect(ui.plain.reportFailure).toBe(ui.port.reportFailure);
+  });
+
   it("gives the library no look without the client's", () => {
     expect(editionUi(mountedWith({}).mounted, library, vi.fn()).port.clientLook).toBeUndefined();
   });

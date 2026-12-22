@@ -45,12 +45,12 @@ function client(offer: (tab: string, anchor: string) => true | QuickAccessSectio
 }
 
 // QuickLayer's sections over the port, with the capture on.
-function quickLayerTabs(port: TabSectionsPort) {
+function quickLayerTabs(port: TabSectionsPort, current: unknown = null) {
   const settings = settingsOver(memoryKeyValue(), vi.fn());
   const engine = {
     state: createStore({ capture: "on" }),
-    current: () => null,
-    summary: vi.fn(),
+    current: () => current,
+    summary: vi.fn(() => ({ games: [] })),
     setPaused: vi.fn(),
   } as never;
   const tabs = nativeTabSections({
@@ -73,6 +73,14 @@ const nothingMounted = {
 
 function ToggleField(p: { label: string }) {
   return <div data-lent="toggle">{p.label}</div>;
+}
+
+function Field(p: { label: ReactNode }) {
+  return <div data-lent="field">{p.label}</div>;
+}
+
+function PanelSection(p: { children?: ReactNode }) {
+  return <div data-lent="group">{p.children}</div>;
 }
 
 function drawn(node: unknown) {
@@ -198,6 +206,27 @@ describe("the sections in the client's tabs", () => {
     expect(panel.host.querySelector("[data-lent]")?.textContent).toBe("Capture");
     section.unmount();
     panel.unmount();
+    tabs.stop();
+  });
+
+  it("draws the library's own switch in Performance, as 0.2.1 did, without the client's look", () => {
+    const c = client(() => true);
+    const look = { read: () => ({ accent: "rgb(255, 0, 128)" }), subscribe: () => () => {} };
+    const ui = editionUi(nothingMounted, { ToggleField, Field, PanelSection }, vi.fn(), { look });
+    const running = { appId: 7, name: "Birch Hollow", start: 0, activeMs: 60_000 };
+    const { tabs, settings } = quickLayerTabs(tabSectionsPort(c.sections, TABS, sectionFrame(ui)), {
+      ...running,
+      uncertainMs: 0,
+      startUncertain: false,
+    });
+    for (const id of ["nativeIntegrations", "nativePerformance"]) settings.port.set(id, true);
+    settings.port.set("nativeConsent", "performance");
+    const section = drawn(c.draws.find((d) => d[0] === "performance" && d[2] !== null)?.[2]);
+    expect(section.host.textContent).toContain("Birch Hollow");
+    expect(section.host.querySelector(".sh-row")).not.toBeNull();
+    expect(section.host.querySelector("[data-lent]")).toBeNull();
+    expect(section.host.innerHTML).not.toContain("rgb(255, 0, 128)");
+    section.unmount();
     tabs.stop();
   });
 });
