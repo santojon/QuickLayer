@@ -121,6 +121,9 @@ export interface EditionUi {
   /** The same port without the client's rows, buttons, fields and groups, for a root that keeps
    *  the library's own. */
   readonly own: HostUiPort;
+  /** The own port without the client's look either: the library's pieces in the library's colours,
+   *  as QuickLayer 0.2.1 drew every root. */
+  readonly plain: HostUiPort;
   /** Looks for the client's members still absent. */
   read(): void;
   stop(): void;
@@ -148,6 +151,7 @@ export function editionUi(
   };
   const port: Record<string, unknown> = { ...shared };
   const own: Record<string, unknown> = { ...shared };
+  const plain: Record<string, unknown> = { ...shared, clientLook: undefined };
   const fill = (target: Record<string, unknown>, left: ReadonlySet<string>) => {
     const sources = [mounted.map as HostUiPort, lent];
     for (const family of FAMILIES) target[family] = familyOf(family, sources, left);
@@ -157,6 +161,7 @@ export function editionUi(
   const refresh = () => {
     fill(port, failed);
     fill(own, new Set([...failed, ...CONTROLS]));
+    fill(plain, new Set([...failed, ...CONTROLS]));
     for (const listener of [...listeners]) listener();
   };
   // A member that threw while it was drawn stays off until the plugin unloads.
@@ -167,11 +172,13 @@ export function editionUi(
     refresh();
   };
   own.reportFailure = port.reportFailure;
+  plain.reportFailure = port.reportFailure;
   refresh();
   const unsubscribe = mounted.subscribe(refresh);
   return {
     port: port as HostUiPort,
     own: own as HostUiPort,
+    plain: plain as HostUiPort,
     read: () => void mounted.read(),
     stop: () => {
       unsubscribe();

@@ -268,11 +268,12 @@ function Titled(props: { ui: HostUiPort; label: string; tab: QamTab; children: R
   );
 }
 
-/** Frames each section in the client's tabs. In Quick Settings the rows are the library's own,
- *  full-width switches rather than the client's dialog controls; the rows take the frame's port. */
-export function sectionFrame(ui: Pick<EditionUi, "port" | "own">): SectionFrame {
+/** Frames each section in the client's tabs; the rows take the frame's port. In Quick Settings the
+ *  rows are the library's own, full-width switches in the client's look. In Performance they are
+ *  the library's own in the library's colours, as QuickLayer 0.2.1 drew them. */
+export function sectionFrame(ui: Pick<EditionUi, "own" | "plain">): SectionFrame {
   return (label, body, tab) => (
-    <Titled ui={tab === "quick-settings" ? ui.own : ui.port} label={label} tab={tab}>
+    <Titled ui={tab === "quick-settings" ? ui.own : ui.plain} label={label} tab={tab}>
       {body as ReactNode}
     </Titled>
   );
