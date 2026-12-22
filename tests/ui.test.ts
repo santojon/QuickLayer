@@ -256,9 +256,10 @@ describe("the pieces the UI library draws with", () => {
     const { mounted, change } = mountedWith({});
     const moveTo = vi.fn(() => true);
     const ui = editionUi(mounted, library, vi.fn(), { moveTo });
-    const card = document.createElement("div");
+    const card = document.body.appendChild(document.createElement("div"));
     expect(focusElement(ui.port, card)).toBe(true);
     expect(moveTo).toHaveBeenCalledWith(card);
+    card.remove();
     change({ focus: { FocusTarget: clientTarget } });
     expect(ui.port.focus?.moveTo).toBe(moveTo);
     expect(ui.port.focus?.FocusTarget).toBe(clientTarget);
