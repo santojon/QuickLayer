@@ -175,7 +175,9 @@ jobs:
           mapfile -t files <<< "$FILES"
           bash scripts/verify-attestations.sh "${files[@]}"
 
-      # A draft until the uploaded files are the attested ones: nothing is public before that.
+      # A draft until the uploaded files are the attested ones: nothing is public before that. The
+      # list of releases can lack a draft made a moment ago, so it is read for up to a minute, and
+      # only a number is taken for the draft's id: an error from the API is no id.
       - name: Create the GitHub release as a draft
         id: release
         env:
@@ -188,7 +190,19 @@ jobs:
           case "$VERSION" in *-*) flags+=(--prerelease) ;; esac
           gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "QuickLayer v$VERSION" --notes-file "$RUNNER_TEMP/notes/notes.md" "${flags[@]}" > /dev/null
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id" | head -n 1)
+          draft_id() {
+            gh api "repos/$GITHUB_REPOSITORY/releases" \
+              --jq "[.[] | select(.draft and .tag_name == \"v$VERSION\") | .id][0] // empty"
+          }
+          left=12
+          until id=$(draft_id) && [[ "$id" =~ ^[0-9]+$ ]]; do
+            left=$((left - 1))
+            if [ "$left" -eq 0 ]; then
+              echo "::error::No draft of v$VERSION among the releases (last read: ${id:-nothing})."
+              exit 1
+            fi
+            sleep 5
+          done
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
       - name: Check the uploaded files
@@ -208,9 +222,21 @@ jobs:
           RELEASE_ID: ${{ steps.release.outputs.id }}
         run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false > /dev/null
 
+      # A failed release can leave a draft whose id never came out: it is then found by its tag.
+      # Only a draft is removed: a release that got published stays.
       - name: Remove the draft of a failed release
-        if: failure() && steps.release.outputs.id != ''
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ steps.release.outputs.id }}
-        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          if [ -n "$RELEASE_ID" ]; then
+            draft=$(gh api "$releases/$RELEASE_ID" --jq "select(.draft) | .id")
+          else
+            draft=$(gh api "$releases" \
+              --jq "[.[] | select(.draft and .tag_name == \"v$VERSION\") | .id][0] // empty")
+          fi
+          [[ "$draft" =~ ^[0-9]+$ ]] || exit 0
+          gh api -X DELETE "$releases/$draft"
