@@ -176,8 +176,8 @@ importers:
         specifier: 0.1.1
         version: 0.1.1
       '@shelveslabs/quicklayer-core':
-        specifier: 0.2.4
-        version: 0.2.4(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0(react@19.3.1))(react@19.3.1)
+        specifier: 0.2.5
+        version: 0.2.5(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0(react@19.3.1))(react@19.3.1)
       '@shelveslabs/ui':
         specifier: 1.0.0
         version: 1.0.0(react@19.3.1)
@@ -420,8 +420,8 @@ packages:
     resolution: {integrity: sha512-7uR64xp9sVueX7fmnIqe6PEpTbJbQUHdQPKbk464A/y+jd0skpBiT0GXCau6btWGdP4ZzRHjkJhozzVnGhjFcg==}
     engines: {node: '>=26'}
 
-  '@shelveslabs/quicklayer-core@0.2.4':
-    resolution: {integrity: sha512-4pNEuNEaXujdupZ1guwp5qSwHMkS8kDbubpK+xFireL3P0uISE4RNkCe8U2MWxICZzazLQDumWJbH7rAZNyLXw==}
+  '@shelveslabs/quicklayer-core@0.2.5':
+    resolution: {integrity: sha512-dTun7h583D7VsnX6KfBdvr5VsrCMo8fG42H9Psay6En47d8//16P4Dln6zPhlexDCbq5c254UueRMO34vXLJfg==}
     engines: {node: '>=26'}
     peerDependencies:
       '@deck-shelves/api': ^5.0.0-rc.1
@@ -985,7 +985,7 @@ snapshots:
 
   '@shelveslabs/data@0.1.1': {}
 
-  '@shelveslabs/quicklayer-core@0.2.4(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0(react@19.3.1))(react@19.3.1)':
+  '@shelveslabs/quicklayer-core@0.2.5(@deck-shelves/api@5.0.0)(@shelveslabs/ui@1.0.0(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@shelveslabs/data': 0.1.1
     optionalDependencies:
