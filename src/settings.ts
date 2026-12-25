@@ -92,6 +92,36 @@ export function settingsOver(kv: KeyValue, onError: (error: unknown) => void): S
   };
 }
 
+/** The settings, and their values as the backend last saved them. */
+export interface KeptSettings extends Settings {
+  /** Tells a change once its write has ended, so what it tells is what the backend's file holds. */
+  readonly saved: Pick<ShSettingsPort, "get" | "subscribe">;
+}
+
+/** The settings over the store, telling `saved` each change once the store has written it. */
+export function keptSettings(kv: KeyValue, onError: (error: unknown) => void): KeptSettings {
+  const listeners = new Set<(snapshot: ShSettingsSnapshot) => void>();
+  const told: KeyValue = {
+    get: (key) => kv.get(key),
+    remove: (key) => kv.remove(key),
+    set: async (key, value) => {
+      await kv.set(key, value);
+      for (const listener of Array.from(listeners)) listener(value as ShSettingsSnapshot);
+    },
+  };
+  const settings = settingsOver(told, onError);
+  return {
+    ...settings,
+    saved: {
+      get: settings.port.get,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    },
+  };
+}
+
 /** The settings as the panel draws them. */
 export function panelSettings(
   settings: Settings,

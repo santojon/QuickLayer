@@ -85,7 +85,7 @@ import {
   type SampleAccount,
   sampleHistory,
 } from "./qa";
-import { panelSettings, type Settings, settingsOver } from "./settings";
+import { type KeptSettings, keptSettings, panelSettings, type Settings } from "./settings";
 import { toastNotices, toastUpdates } from "./notices";
 import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
@@ -162,7 +162,7 @@ function engineOver(scope: Window, call: Call, settings: Settings, lifecycle: Ap
 function contextOf(
   loader: Loader,
   scope: Window,
-  settings: Settings,
+  settings: KeptSettings,
   ui: EditionUi,
   images: ArtStore,
   client: Client,
@@ -215,7 +215,7 @@ function contextOf(
       ? undefined
       : updatesOver(
           call,
-          settings.port,
+          settings.saved,
           device,
           (error) => warn("the update check", error),
           addressOpener(scope, warn),
@@ -345,7 +345,7 @@ async function start(engine: Engine, settings: Settings, updates?: Updates): Pro
 export function startEdition(loader: Loader, scope: Window, react: unknown): LoaderPlugin {
   disposeEarlier(scope, warn);
   const kept = QA_NATIVE ? memoryKeyValue() : folderOf(limited(loader.call), "settings");
-  const settings = settingsOver(kept, (error) => warn("the settings", error));
+  const settings = keptSettings(kept, (error) => warn("the settings", error));
   const client: Client = {
     main: createMainWindow({ global: scope }),
     lifecycle: createAppLifecycle({ global: scope }),

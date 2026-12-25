@@ -206,7 +206,7 @@ named arguments and run their file work off the loader's event loop:
 | `start_folder` | the folder the file picker starts in, inside the home folder |
 | `list_folder` | one folder's subfolders and files, without hidden ones, for the file picker |
 | `save_text`, `open_text` | the export, under a name no file there holds, and the import of a `.json` or `.slvault` file, only inside the home folder |
-| `latest_release` | the newest release above the installed version, a pre-release only with `beta`, or nothing; with its package, the release's `.zip`, and the package's digest |
+| `latest_release` | the newest release above the installed version, a pre-release only while the channel the settings saved is the beta one, or nothing; with its package, the release's `.zip`, and the package's digest |
 | `download_release` | given a `version`, saves the package of that release, when it is newer than the installed one and offered on the channel the settings saved, in `~/Downloads` (else `~/Desktop`), once its SHA-256 matches the release's digest: `{ok, path}`, or `{ok: false, error}` with a code the panel tells in a sentence of its own |
 
 `latest_release` asks the network once: one HTTPS GET to GitHub's list of the

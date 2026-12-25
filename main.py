@@ -44,6 +44,10 @@ def beta_wanted() -> bool:
     return isinstance(saved, dict) and saved.get("betaChannel") is True
 
 
+def latest() -> dict[str, str] | None:
+    return updates.latest(Path(__file__).parent, beta_wanted())
+
+
 def download(version: Any) -> dict[str, Any]:
     return updates.download(Path(__file__).parent, home(), version, beta_wanted())
 
@@ -78,8 +82,7 @@ class Plugin:
         return await asyncio.to_thread(files.open_text, home(), named(args, kwargs)["path"])
 
     async def latest_release(self, *args: Any, **kwargs: Any) -> dict[str, str] | None:
-        beta = named(args, kwargs).get("beta") is True
-        return await asyncio.to_thread(updates.latest, Path(__file__).parent, beta)
+        return await asyncio.to_thread(latest)
 
     async def download_release(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         return await asyncio.to_thread(download, named(args, kwargs).get("version"))
