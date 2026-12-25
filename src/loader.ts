@@ -1,6 +1,7 @@
 // What the plugin takes from Decky Loader: its UI library, the way to the plugin's backend, the
 // router hook and the toaster, read at run time from the client's global object.
 // Nothing in it is trusted to have a shape: each binding checks what it uses.
+import { countedLibrary } from "./library-access";
 import { memberOf, methodOf } from "./shape";
 
 /** Calls a backend method with one object of named arguments. */
@@ -16,7 +17,8 @@ export interface Loader {
   readonly toast: (toast: unknown) => boolean;
 }
 
-const LIBRARY = ["DFL", "deckyFrontendLib"];
+/** The globals the loader's UI library is found under, in the order they are tried. */
+export const LIBRARY = ["DFL", "deckyFrontendLib"];
 const CONNECTION = "__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit";
 const NAME = "QuickLayer";
 
@@ -54,7 +56,10 @@ function toastOf(api: unknown, connection: () => unknown, library: unknown) {
 
 /** The loader as the entry finds it: `given` is what the loader called the entry with. */
 export function loaderOf(given: unknown, scope: object): Loader {
-  const library = libraryOf(scope);
+  // A development build made with QL_QA_LIBRARY_ACCESS reads the library through its count.
+  const library = __QL_QA_LIBRARY_ACCESS__
+    ? countedLibrary(__QL_QA_LIBRARY_ACCESS__, scope, libraryOf)
+    : libraryOf(scope);
   let connection = given === undefined ? connected(scope) : undefined;
   const api = given ?? connection;
   const connectedOnce = () => {

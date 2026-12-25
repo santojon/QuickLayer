@@ -96,9 +96,26 @@ QL_QA_NATIVE_SECTIONS=1 QL_QA_LOCALE=en-US pnpm exec vite build --mode developme
 `QL_QA_NATIVE_SECTIONS` keeps the settings in memory with the sections in the
 client's Performance and Quick Settings tabs turned on and accepted;
 `QL_QA_LOCALE` draws the plugin in that language whatever the client's, writing
-nothing. A production build ignores the three variables, and
-the package refuses a build made with any of them. Build normally before
-packing.
+nothing.
+
+A fourth variable tells what the plugin takes from the loader's UI library:
+
+```bash
+QL_QA_LIBRARY_ACCESS=count pnpm exec vite build --mode development
+```
+
+That build counts each read of the library, by capability and by member, and
+answers the count as JSON from `__QUICKLAYER_QA__.libraryAccess()` in the
+client's console. With `deny` every read is an error named
+`LibraryAccessDenied`, so the plugin does not start; with
+`deny:<capability>,...` only the capabilities listed are refused and the rest
+is counted. The library itself stays as it is, and each member comes out as
+the library holds it. The capabilities, and the members of each, are in
+`src/library-access.ts`. The sessions stay in memory as with `QL_QA_SESSIONS`,
+on `week-of-play` when that variable names no scenario.
+
+A production build ignores the four variables, and the package refuses a build
+made with any of them. Build normally before packing.
 
 ## CI and releases
 

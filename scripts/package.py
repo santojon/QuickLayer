@@ -24,7 +24,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = ["LICENSE", "NOTICE.md", "README.md", "main.py", "package.json", "plugin.json"]
 ICON = "assets/tab-icon.svg"
 NOTICES = "THIRD_PARTY_NOTICES"
-QA_MARKS = (b"QA sessions in memory", b"QA settings in memory", b"QA language")
+QA_MARKS = (
+    b"QA sessions in memory",
+    b"QA settings in memory",
+    b"QA language",
+    b"QA library access",
+)
 BUNDLED = "dist/packages.json"
 BACKEND = ["backend/quicklayer_files.py", "backend/quicklayer_updates.py"]
 REQUIRED = [*ROOT_FILES, ICON, NOTICES, "dist/index.js", BUNDLED, *BACKEND]

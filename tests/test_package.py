@@ -173,7 +173,13 @@ class PackageTest(unittest.TestCase):
         self.assertIn("@acme/hidden 1.0.0 is bundled but not in the manifest", problems)
 
     def test_refuses_to_pack_a_qa_build(self):
-        for mark in ["QA sessions in memory", "QA settings in memory", "QA language"]:
+        marks = [
+            "QA sessions in memory",
+            "QA settings in memory",
+            "QA language",
+            "QA library access",
+        ]
+        for mark in marks:
             (self.root / "dist" / "index.js").write_text(f'warn("{mark}");\n')
             self.assertEqual(package.build_problem(self.root), "dist/ is a QA build", mark)
 

@@ -88,6 +88,7 @@ src/
 ├── index.tsx           the entry the loader calls on each load
 ├── edition.tsx         one load: dispose the copy before, bind the ports, start the engine, teardown
 ├── loader.ts           what the plugin takes from the loader: UI library, backend call, router, toaster
+├── library-access.ts   a development build's count of what the plugin reads from that library
 ├── capture.ts          the capture source over the app lifecycle
 ├── copies.ts           the teardown each copy leaves for the next one
 ├── storage.ts          the key-value port over the backend, with a call limit

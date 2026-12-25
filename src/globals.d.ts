@@ -4,3 +4,5 @@ declare const __QL_QA__: string;
 declare const __QL_QA_NATIVE__: boolean;
 /** The language a development build forces; empty otherwise. */
 declare const __QL_QA_LOCALE__: string;
+/** How a development build counts or refuses the reads of the loader's library; empty otherwise. */
+declare const __QL_QA_LIBRARY_ACCESS__: string;
