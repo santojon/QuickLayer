@@ -2,15 +2,17 @@ name: Pull request labels
 
 # The type, `breaking` and `release` labels follow the title, as the CHANGELOG line does; the area
 # labels follow the paths in `.github/labeler.yml`. The pull request's code is never checked out.
+# A pull request from a fork gets a token that only reads, so its labels are set by hand.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions: {}
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
