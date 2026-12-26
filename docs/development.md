@@ -114,7 +114,17 @@ the library holds it. The capabilities, and the members of each, are in
 `src/library-access.ts`. The sessions stay in memory as with `QL_QA_SESSIONS`,
 on `week-of-play` when that variable names no scenario.
 
-A production build ignores the four variables, and the package refuses a build
+A fifth variable opens the panel in QuickLayer's own tab, alone or with any of
+the others:
+
+```bash
+QL_QA_OWN_TAB=1 pnpm exec vite build --mode development
+```
+
+That build keeps the settings in memory with the own tab turned on, writing
+nothing.
+
+A production build ignores the five variables, and the package refuses a build
 made with any of them. Build normally before packing.
 
 ## CI and releases

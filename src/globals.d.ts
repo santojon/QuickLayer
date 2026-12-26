@@ -2,6 +2,8 @@
 declare const __QL_QA__: string;
 /** Whether a development build turns the sections in the client's tabs on. */
 declare const __QL_QA_NATIVE__: boolean;
+/** Whether a development build turns QuickLayer's own tab on. */
+declare const __QL_QA_OWN_TAB__: boolean;
 /** The language a development build forces; empty otherwise. */
 declare const __QL_QA_LOCALE__: string;
 /** How a development build counts or refuses the reads of the loader's library; empty otherwise. */

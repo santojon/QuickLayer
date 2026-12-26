@@ -4,6 +4,7 @@ export default defineConfig({
   define: {
     __QL_QA__: JSON.stringify(""),
     __QL_QA_NATIVE__: JSON.stringify(false),
+    __QL_QA_OWN_TAB__: JSON.stringify(false),
     __QL_QA_LOCALE__: JSON.stringify(""),
   },
   // The linked packages would otherwise load their own copies of React.

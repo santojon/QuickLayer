@@ -79,9 +79,12 @@ import { type CardRoots, cardRoots } from "./portals";
 import { addressOpener, menuCloser, pageOpener, statsRoute } from "./pages";
 import {
   QA_NATIVE,
+  QA_OWN_TAB,
   QA_SESSIONS,
+  QA_SETTINGS,
   qaLocale,
   qaNative,
+  qaOwnTab,
   type SampleAccount,
   sampleHistory,
 } from "./qa";
@@ -335,6 +338,7 @@ async function start(engine: Engine, settings: Settings, updates?: Updates): Pro
   await settings.load();
   carryNotices(settings.port);
   if (QA_NATIVE) qaNative(settings.port);
+  if (QA_OWN_TAB) qaOwnTab(settings.port);
   engine.updateSettings(engineSettings(settings.port.get()));
   const stop = updates?.follow() ?? (() => undefined);
   await engine.start();
@@ -344,7 +348,7 @@ async function start(engine: Engine, settings: Settings, updates?: Updates): Pro
 /** Starts the plugin; `scope` is the client's global object and `react` the client's React. */
 export function startEdition(loader: Loader, scope: Window, react: unknown): LoaderPlugin {
   disposeEarlier(scope, warn);
-  const kept = QA_NATIVE ? memoryKeyValue() : folderOf(limited(loader.call), "settings");
+  const kept = QA_SETTINGS ? memoryKeyValue() : folderOf(limited(loader.call), "settings");
   const settings = keptSettings(kept, (error) => warn("the settings", error));
   const client: Client = {
     main: createMainWindow({ global: scope }),

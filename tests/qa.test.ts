@@ -6,7 +6,9 @@ import {
 } from "@shelveslabs/quicklayer-core";
 import { SCENARIOS } from "@shelveslabs/quicklayer-core/testing";
 import { describe, expect, it, vi } from "vitest";
-import { onAccounts, qaLocale, qaNative, sampleHistory } from "../src/qa";
+import { OWN_TAB_SWITCH } from "../src/own-tab";
+import { onAccounts, qaLocale, qaNative, qaOwnTab, sampleHistory } from "../src/qa";
+import { settingsOver } from "../src/settings";
 
 const ME = "0123456789abcdef0123456789abcdef";
 
@@ -67,6 +69,13 @@ describe("the screenshots' QA build", () => {
     for (const area of ["performance", "quick-settings"] as const)
       expect(nativeAreaOn(values, area), area).toBe(true);
     expect(values).not.toHaveProperty("nativeNotifications");
+  });
+
+  it("turns the own tab on in the settings kept in memory", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const settings = settingsOver(memoryKeyValue(), () => {});
+    qaOwnTab(settings.port);
+    expect(settings.port.get()[OWN_TAB_SWITCH]).toBe(true);
   });
 
   it("follows the client's language unless the build forces one", () => {
