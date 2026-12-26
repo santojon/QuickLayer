@@ -47,6 +47,18 @@ describe("the count of the library's reads", () => {
     ]);
   });
 
+  it("counts the labeled row, the dropdown and the section as one capability", () => {
+    const access = libraryAccess("count");
+    for (const member of ["Field", "DropdownItem", "PanelSection"]) access.read(member);
+    expect(access.report().capabilities).toEqual({
+      "rows-dropdowns-sections": {
+        count: 3,
+        denied: 0,
+        members: { Field: 1, DropdownItem: 1, PanelSection: 1 },
+      },
+    });
+  });
+
   it("answers plain JSON", () => {
     const access = libraryAccess("count");
     access.read("Navigation");
