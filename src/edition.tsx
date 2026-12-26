@@ -177,7 +177,8 @@ function contextOf(
   const engine = shared.engine;
   const i18n = createI18n({ source: qaLocale(localeSource(scope)), catalogs: CATALOGS });
   const device = folderOf(call, "panel");
-  const navigation = memberOf(loader.library, "Navigation");
+  // The loader's navigation is read only for a move the client's window leaves unanswered.
+  const navigation = () => memberOf(loader.library, "Navigation");
   const route = statsRoute(loader.routerHook, main, navigation, warn);
   const ctx: EditionContext = {
     engine,

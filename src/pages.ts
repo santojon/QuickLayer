@@ -1,6 +1,6 @@
 // The statistics page, a route of the loader's router, opened through the client's main window
-// and, where the window does not offer a move, through the loader's navigation; and an address,
-// opened in the system's browser through the client.
+// and, where the window does not offer a move, through the loader's navigation, read only then;
+// and an address, opened in the system's browser through the client.
 import type { MainWindow, WindowMove } from "@open-gaming-tools/steam";
 import { memberOf, methodOf } from "./shape";
 
@@ -19,6 +19,9 @@ export type WindowMoves = Pick<MainWindow, "open" | "back" | "closeSideMenus">;
 
 type Warn = (what: string, error: unknown) => void;
 
+/** The loader's navigation, read when the client's window leaves a move unanswered. */
+export type LoaderNavigation = () => unknown;
+
 const unanswered = (move: WindowMove) =>
   !move.ok && (move.reason === "not-offered" || move.reason === "no-window");
 
@@ -31,15 +34,14 @@ function guarded(warn: Warn, what: string, run: () => unknown): void {
 }
 
 // One move: the window's first, the loader's when the window has none to offer.
-function moved(own: () => WindowMove, other?: () => unknown): string | undefined {
+function moved(own: () => WindowMove, other: () => boolean): string | undefined {
   const move = own();
   if (move.ok) return undefined;
-  if (!unanswered(move) || !other) return move.reason;
-  other();
-  return undefined;
+  if (unanswered(move) && other()) return undefined;
+  return move.reason;
 }
 
-function mover(warn: Warn, what: string, own: () => WindowMove, other?: () => unknown) {
+function mover(warn: Warn, what: string, own: () => WindowMove, other: () => boolean) {
   return () =>
     guarded(warn, what, () => {
       const refused = moved(own, other);
@@ -47,14 +49,17 @@ function mover(warn: Warn, what: string, own: () => WindowMove, other?: () => un
     });
 }
 
-// One of the loader's navigation calls, when it has that one.
-function loaderCall(navigation: unknown, name: string, ...args: unknown[]) {
-  const call = methodOf(navigation, name);
-  return call ? () => call(...args) : undefined;
+// One of the loader's navigation calls; the answer says whether the loader had that one.
+function loaderCall(navigation: LoaderNavigation, name: string, ...args: unknown[]) {
+  return () => {
+    const call = methodOf(navigation(), name);
+    call?.(...args);
+    return call !== undefined;
+  };
 }
 
 /** Opens a page of the client: through its window, else through the loader's navigation. */
-export function pageOpener(window: WindowMoves, navigation: unknown, warn: Warn) {
+export function pageOpener(window: WindowMoves, navigation: LoaderNavigation, warn: Warn) {
   return (path: string) =>
     mover(
       warn,
@@ -73,7 +78,7 @@ export function addressOpener(scope: object, warn: Warn) {
 }
 
 /** Closes the menus over the page: through the client's window, else the loader's navigation. */
-export function menuCloser(window: WindowMoves, navigation: unknown, warn: Warn) {
+export function menuCloser(window: WindowMoves, navigation: LoaderNavigation, warn: Warn) {
   return mover(
     warn,
     "the menus were not closed",
@@ -86,7 +91,7 @@ export function menuCloser(window: WindowMoves, navigation: unknown, warn: Warn)
 export function statsRoute(
   routerHook: unknown,
   window: WindowMoves,
-  navigation: unknown,
+  navigation: LoaderNavigation,
   warn: Warn,
 ): StatsRoute | undefined {
   const add = methodOf(routerHook, "addRoute");

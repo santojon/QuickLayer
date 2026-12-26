@@ -187,6 +187,14 @@ describe("the edition under the loader", () => {
     expect(page()).toBeTruthy();
   });
 
+  it("reads the loader's navigation neither at the load nor while it draws", async () => {
+    const client = standIn();
+    const reads = vi.fn(() => client.navigation);
+    const library = Object.defineProperty({}, "Navigation", { get: reads });
+    await loadAndDraw({ ...client.loader, library });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
   it("leaves no route or registration behind when the loader unloads it", async () => {
     const client = standIn();
     const plugin = start(client.loader);
