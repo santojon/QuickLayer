@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LoaderPlugin, startEdition } from "../src/edition";
 import type { Loader } from "../src/loader";
 import { STATS_PATH } from "../src/pages";
+import { methodOf } from "../src/shape";
 
 const USER = "76561198000000001";
 
@@ -193,6 +194,20 @@ describe("the edition under the loader", () => {
     const library = Object.defineProperty({}, "Navigation", { get: reads });
     await loadAndDraw({ ...client.loader, library });
     expect(reads).not.toHaveBeenCalled();
+  });
+
+  it("shows a notice on demand only in a build that counts the library's reads", async () => {
+    const client = standIn();
+    const toast = vi.fn((_: unknown) => true);
+    const answers = {};
+    vi.stubGlobal("__QUICKLAYER_QA__", answers);
+    start({ ...client.loader, toast }).onDismount();
+    expect(answers).toEqual({});
+    vi.stubGlobal("__QL_QA_LIBRARY_ACCESS__", "count");
+    start({ ...client.loader, toast });
+    expect(methodOf(answers, "notice")?.()).toBe(true);
+    expect(toast.mock.calls[0]?.[0]).toMatchObject({ title: "QuickLayer" });
+    vi.unstubAllGlobals();
   });
 
   it("leaves no route or registration behind when the loader unloads it", async () => {

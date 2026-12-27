@@ -4,9 +4,12 @@
 // this plugin reads it through a view that counts, and each member comes out as the library holds
 // it. A production build carries none of it.
 import { version } from "../package.json";
-import { isObject } from "./shape";
+import { isObject, memberOf } from "./shape";
 
 const NAME = "QuickLayer";
+
+// What the build answers by, on the client's global object.
+const ANSWERS = "__QUICKLAYER_QA__";
 
 /** The read of the library itself, from the client's global object. */
 export const GLOBALS = "(globals)";
@@ -189,7 +192,7 @@ function accessOn(scope: object, flag: string): LibraryAccess {
   if (begun) return begun;
   const access = libraryAccess(flag);
   counts.set(scope, access);
-  Reflect.set(scope, "__QUICKLAYER_QA__", { libraryAccess: access.report });
+  Reflect.set(scope, ANSWERS, { libraryAccess: access.report });
   return access;
 }
 
@@ -204,4 +207,10 @@ export function countedLibrary(
   const access = accessOn(scope, flag);
   access.read(GLOBALS);
   return counted(read(scope), access);
+}
+
+/** Adds `answer` under `name` beside the count on `scope`. */
+export function answerBesideCount(scope: object, name: string, answer: () => unknown): void {
+  const answers = memberOf(scope, ANSWERS);
+  if (isObject(answers)) Reflect.set(answers, name, answer);
 }

@@ -112,7 +112,9 @@ client's console. With `deny` every read is an error named
 is counted. The library itself stays as it is, and each member comes out as
 the library holds it. The capabilities, and the members of each, are in
 `src/library-access.ts`. The sessions stay in memory as with `QL_QA_SESSIONS`,
-on `week-of-play` when that variable names no scenario.
+on `week-of-play` when that variable names no scenario. The update check is
+off in that build, so `__QUICKLAYER_QA__.notice()` shows its notice, on the
+toaster every notice takes, and answers whether one was lent.
 
 A fifth variable opens the panel in QuickLayer's own tab, alone or with any of
 the others:

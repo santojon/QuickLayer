@@ -89,7 +89,7 @@ import {
   sampleHistory,
 } from "./qa";
 import { type KeptSettings, keptSettings, panelSettings, type Settings } from "./settings";
-import { toastNotices, toastUpdates } from "./notices";
+import { noticeOnDemand, toastNotices, toastUpdates } from "./notices";
 import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
 import { type SectionFrame, tabSectionsPort } from "./tab-sections";
@@ -386,6 +386,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     tell,
   });
   const ctx: EditionContext = { ...plain, tabs: sections.tabs, ownTab };
+  if (__QL_QA_LIBRARY_ACCESS__) noticeOnDemand(scope, ctx, loader.toast);
   let updating: () => void = () => undefined;
   const stops = [
     ui.stop,

@@ -5,10 +5,13 @@ import {
   memoryKeyValue,
 } from "@shelveslabs/quicklayer-core";
 import { NoticeImage } from "@shelveslabs/quicklayer-core/presentation";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { version } from "../package.json";
 import type { EditionContext } from "../src/context";
-import { toastNotices, toastUpdates } from "../src/notices";
+import { loaderOf } from "../src/loader";
+import { noticeOnDemand, toastNotices, toastUpdates } from "../src/notices";
 import { settingsOver } from "../src/settings";
+import { memberOf, methodOf } from "../src/shape";
 
 const ON = { showNotices: true, noticeSaveFailed: true };
 
@@ -132,5 +135,64 @@ describe("the update notice", () => {
     expect(logo.logo.props).toEqual({ kind: "update" });
     stop?.();
     expect(toastUpdates({} as EditionContext, toast)).toBeUndefined();
+  });
+});
+
+describe("the notice a build that counts the library's reads shows on demand", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const i18n = { t: (key: string, values?: { version?: string }) => `${key} ${values?.version}` };
+  const toaster = () => ({ toast: vi.fn() });
+
+  function countedLoad(entry: object, scope: object) {
+    vi.stubGlobal("__QL_QA_LIBRARY_ACCESS__", "count");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    noticeOnDemand(scope, { i18n } as unknown as EditionContext, loaderOf(entry, scope).toast);
+    const qa = memberOf(scope, "__QUICKLAYER_QA__");
+    const notices = () =>
+      memberOf(memberOf(methodOf(qa, "libraryAccess")?.(), "capabilities"), "notifications");
+    return { show: () => methodOf(qa, "notice")?.(), notices };
+  }
+
+  it("takes the entry's toaster, with the update notice's look, and leaves the library", () => {
+    const own = toaster();
+    const { show, notices } = countedLoad({ toaster: own }, { DFL: { toaster: toaster() } });
+    expect(show()).toBe(true);
+    const toast = own.toast.mock.calls[0]?.[0];
+    expect(toast).toMatchObject({ title: "QuickLayer", body: `notice.update ${version}` });
+    expect(toast.logo.props).toEqual({ kind: "update" });
+    expect(notices()).toBeUndefined();
+  });
+
+  it("takes the connected toaster next, asked for at the first notice", () => {
+    const linked = toaster();
+    const connect = vi.fn(() => ({ toaster: linked }));
+    const scope = {
+      __DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit: { connect },
+      DFL: { toaster: toaster() },
+    };
+    const { show, notices } = countedLoad({}, scope);
+    expect(connect).not.toHaveBeenCalled();
+    expect([show(), show()]).toEqual([true, true]);
+    expect(connect).toHaveBeenCalledOnce();
+    expect(linked.toast).toHaveBeenCalledTimes(2);
+    expect(notices()).toBeUndefined();
+  });
+
+  it("reads the library's toaster at the notice, and only with no other lent", () => {
+    const lent = toaster();
+    const { show, notices } = countedLoad({}, { DFL: { toaster: lent } });
+    expect(notices()).toBeUndefined();
+    expect(show()).toBe(true);
+    expect(lent.toast).toHaveBeenCalledOnce();
+    // Once to find the toaster and once to call it.
+    expect(notices()).toEqual({ count: 2, denied: 0, members: { toaster: 2 } });
+  });
+
+  it("answers false with no toaster lent", () => {
+    expect(countedLoad({}, { DFL: {} }).show()).toBe(false);
   });
 });
