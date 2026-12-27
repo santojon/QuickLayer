@@ -3,6 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LoaderPlugin, startEdition } from "../src/edition";
+import { counted, libraryAccess } from "../src/library-access";
 import type { Loader } from "../src/loader";
 import { STATS_PATH } from "../src/pages";
 import { methodOf } from "../src/shape";
@@ -194,6 +195,24 @@ describe("the edition under the loader", () => {
     const library = Object.defineProperty({}, "Navigation", { get: reads });
     await loadAndDraw({ ...client.loader, library });
     expect(reads).not.toHaveBeenCalled();
+  });
+
+  it("reads the loader's toggle and buttons once the panel draws them, none before", async () => {
+    const client = standIn();
+    const access = libraryAccess("count");
+    const Lent = () => <i data-lent />;
+    const library = { ...(client.loader.library as object), DialogButton: Lent, ToggleField: Lent };
+    const plugin = start({ ...client.loader, library: counted(library, access) });
+    await settled();
+    expect(access.report().capabilities.controls).toBeUndefined();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.querySelector("[data-lent]")).not.toBeNull();
+    const read = access.report().capabilities.controls?.members ?? {};
+    expect(read.ToggleField).toBe(1);
+    expect(Object.values(read).every((times) => times === 1)).toBe(true);
+    await act(async () => root.unmount());
   });
 
   it("shows a notice on demand only in a build that counts the library's reads", async () => {

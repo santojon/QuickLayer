@@ -1,6 +1,7 @@
 import type { ClientUi, ClientUiMap } from "@open-gaming-tools/steam";
 import { focusElement } from "@shelveslabs/ui";
 import { describe, expect, it, vi } from "vitest";
+import { counted, libraryAccess } from "../src/library-access";
 import { editionUi } from "../src/ui";
 
 const clientTarget = () => null;
@@ -33,6 +34,13 @@ const lentControls = {
   "choice.PickerRow": library.DropdownItem,
   "page.ControlGroup": library.PanelSection,
 };
+
+const drawnControls = [
+  "controls.ActionButton",
+  "controls.ToggleRow",
+  "controls.SliderRow",
+  "controls.TextInput",
+];
 
 const memberAt = (port: object, path: string) => {
   const [family, name] = path.split(".");
@@ -107,6 +115,40 @@ describe("the pieces the UI library draws with", () => {
     for (const [path, member] of Object.entries(lentControls)) {
       expect(memberAt(port, path)).toBe(member);
     }
+  });
+
+  it.each([
+    ["none of them mounted", {}],
+    ["a toggle mounted", { controls: { ToggleRow: () => null } }],
+  ])("reads no button, toggle, slider or text field before a draw, with %s", (_, map) => {
+    const access = libraryAccess("count");
+    const { mounted, change } = mountedWith(map);
+    const { port, own, plain } = editionUi(mounted, counted(library, access), vi.fn());
+    change(map);
+    for (const path of drawnControls) {
+      expect(memberAt(own, path)).toBeUndefined();
+      expect(memberAt(plain, path)).toBeUndefined();
+    }
+    expect(access.report().capabilities.controls).toBeUndefined();
+    expect(port.controls?.LabeledRow).toBe(library.Field);
+  });
+
+  it("asks the library once for a control, and keeps its answer as the client changes", () => {
+    const access = libraryAccess("count");
+    const { mounted, change } = mountedWith({});
+    const { port } = editionUi(mounted, counted(library, access), vi.fn());
+    for (const map of [{}, { focus: { FocusTarget: clientTarget } }]) {
+      change(map);
+      expect(port.controls?.ToggleRow).toBe(library.ToggleField);
+    }
+    expect(access.report().capabilities.controls).toMatchObject({ members: { ToggleField: 1 } });
+  });
+
+  it("has no control where the library refuses the read", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const refusing = counted(library, libraryAccess("deny:controls"));
+    const { port } = editionUi(mountedWith({}).mounted, refusing, vi.fn());
+    for (const path of drawnControls) expect(memberAt(port, path)).toBeUndefined();
   });
 
   it("lends nothing the library does not have", () => {

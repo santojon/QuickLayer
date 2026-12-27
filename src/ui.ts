@@ -1,12 +1,13 @@
 // The client's pieces the UI library draws with. Each member comes from the first source that has
 // it: what the client has mounted, read through the steam package, then the loader's library. The
 // library alone holds the client's menu and a modal stack, and it holds the client's rows, buttons
-// and fields before the client has drawn any. The dialogs themselves are the library's. The focus
-// moves to an element of the main window, the cards among them, through the client's window, and
-// the client's look goes to the library as the steam package reads it.
+// and fields before the client has drawn any. The button, the toggle, the slider and the text field
+// are read off it only as one is drawn that the client has not mounted. The dialogs themselves are
+// the library's. The focus moves to an element of the main window, the cards among them, through
+// the client's window, and the client's look goes to the library as the steam package reads it.
 import type { ClientUi } from "@open-gaming-tools/steam";
 import type { HostUiPort } from "@shelveslabs/ui";
-import { isObject, memberOf, methodOf } from "./shape";
+import { isObject, memberOf, methodOf, tried } from "./shape";
 
 const MEMBERS = {
   focus: ["FocusTarget", "buttonCodes"],
@@ -45,25 +46,31 @@ const LENT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     ActionMenuLine: "MenuSeparator",
     PickerRow: "DropdownItem",
   },
-  controls: {
-    ActionButton: "DialogButton",
-    LabeledRow: "Field",
-    ToggleRow: "ToggleField",
-    SliderRow: "SliderField",
-    TextInput: "TextField",
-  },
+  controls: { LabeledRow: "Field" },
   page: { ControlGroup: "PanelSection" },
 };
 
-function lentFamily(library: unknown, names: Readonly<Record<string, string>>) {
-  const take = (name: string) => {
-    const value = memberOf(library, name);
-    return isObject(value) ? value : undefined;
-  };
-  return Object.fromEntries(Object.entries(names).map(([member, name]) => [member, take(name)]));
+// The members read off the library only when one is drawn, by their place on the port.
+const LENT_AT_DRAW = {
+  "controls.ActionButton": "DialogButton",
+  "controls.ToggleRow": "ToggleField",
+  "controls.SliderRow": "SliderField",
+  "controls.TextInput": "TextField",
+};
+
+function taken(library: unknown, name: string): object | undefined {
+  const value = memberOf(library, name);
+  return isObject(value) ? value : undefined;
 }
 
-/** What the loader's library lends of each family, and the openers of its menu and modal stack. */
+function lentFamily(library: unknown, names: Readonly<Record<string, string>>) {
+  return Object.fromEntries(
+    Object.entries(names).map(([member, name]) => [member, taken(library, name)]),
+  );
+}
+
+/** What the loader's library lends of each family at the load, and the openers of its menu and
+ *  modal stack. */
 export function libraryMembers(library: unknown): HostUiPort {
   const lent = Object.fromEntries(
     Object.entries(LENT).map(([family, names]) => [family, lentFamily(library, names)]),
@@ -75,12 +82,43 @@ export function libraryMembers(library: unknown): HostUiPort {
   };
 }
 
+// The first answer stands, so a piece on screen stays the same component. A library that throws
+// has none: the read happens inside a draw.
+function readOnce(library: unknown, name: string): PropertyDescriptor {
+  let kept: { readonly value: object | undefined } | undefined;
+  return {
+    enumerable: true,
+    get: () => {
+      kept ??= { value: tried(() => taken(library, name)) };
+      return kept.value;
+    },
+  };
+}
+
+type AtDraw = ReadonlyMap<string, PropertyDescriptor>;
+
+const lentAtDraw = (library: unknown): AtDraw =>
+  new Map(Object.entries(LENT_AT_DRAW).map(([path, name]) => [path, readOnce(library, name)]));
+
 const firstWith = (family: Family, name: string, sources: readonly HostUiPort[]) =>
   sources.map((source) => memberOf(source[family], name)).find((member) => member !== undefined);
 
-function familyOf(family: Family, sources: readonly HostUiPort[], failed: ReadonlySet<string>) {
+interface Lenders {
+  readonly sources: readonly HostUiPort[];
+  /** The members no source has, each read only when it is drawn. */
+  readonly atDraw: AtDraw;
+}
+
+function memberFrom(lenders: Lenders, family: Family, name: string): PropertyDescriptor {
+  const value = firstWith(family, name, lenders.sources);
+  const late = value === undefined && lenders.atDraw.get(`${family}.${name}`);
+  return late || { enumerable: true, value };
+}
+
+function familyOf(family: Family, lenders: Lenders, failed: ReadonlySet<string>) {
   const names = MEMBERS[family].filter((name) => !failed.has(`${family}.${name}`));
-  return Object.fromEntries(names.map((name) => [name, firstWith(family, name, sources)]));
+  const members = names.map((name) => [name, memberFrom(lenders, family, name)]);
+  return Object.defineProperties({}, Object.fromEntries(members));
 }
 
 type ClientLookSource = NonNullable<HostUiPort["clientLook"]>;
@@ -138,6 +176,7 @@ export function editionUi(
   client: ClientExtras = {},
 ): EditionUi {
   const lent = libraryMembers(library);
+  const atDraw = lentAtDraw(library);
   const failed = new Set<string>();
   const look = client.look && lookWhileLoaded(client.look);
   const listeners = new Set<() => void>();
@@ -153,8 +192,8 @@ export function editionUi(
   const own: Record<string, unknown> = { ...shared };
   const plain: Record<string, unknown> = { ...shared, clientLook: undefined };
   const fill = (target: Record<string, unknown>, left: ReadonlySet<string>) => {
-    const sources = [mounted.map as HostUiPort, lent];
-    for (const family of FAMILIES) target[family] = familyOf(family, sources, left);
+    const lenders = { sources: [mounted.map as HostUiPort, lent], atDraw };
+    for (const family of FAMILIES) target[family] = familyOf(family, lenders, left);
     if (client.moveTo) target.focus = { ...(target.focus as object), moveTo: client.moveTo };
   };
   // The roots draw again once told, so a member that comes is drawn at once.

@@ -1,15 +1,19 @@
 import type { ClientUi } from "@open-gaming-tools/steam";
-import { ShButton, ShProvider, ShToggleRow } from "@shelveslabs/ui";
+import { ShButton, ShProvider, ShSliderRow, ShTextField, ShToggleRow } from "@shelveslabs/ui";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { counted, libraryAccess } from "../src/library-access";
 import { editionUi } from "../src/ui";
 
-const nothingMounted = {
-  map: { reportFailure: () => {} },
-  read: async () => undefined,
-  subscribe: () => () => {},
-} as unknown as ClientUi;
+const mountedWith = (controls: object) =>
+  ({
+    map: { reportFailure: () => {}, controls },
+    read: async () => undefined,
+    subscribe: () => () => {},
+  }) as unknown as ClientUi;
+
+const nothingMounted = mountedWith({});
 
 function ToggleField(p: { label: string; checked: boolean; onChange(next: boolean): void }) {
   return (
@@ -18,6 +22,12 @@ function ToggleField(p: { label: string; checked: boolean; onChange(next: boolea
     </button>
   );
 }
+
+const SliderField = (p: { label: string; value: number }) => (
+  <input type="range" data-lent="slider" aria-label={p.label} value={p.value} readOnly />
+);
+
+const TextField = (p: { value: string }) => <input data-lent="text" value={p.value} readOnly />;
 
 function DialogButton(p: { onClick(): void; children?: ReactNode }) {
   return (
@@ -35,8 +45,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function draw(library: object, element: ReactNode) {
-  const ui = editionUi(nothingMounted, library, vi.fn());
+function changingClient() {
+  const listeners = new Set<() => void>();
+  const mounted = {
+    map: { reportFailure: () => {} } as Record<string, unknown>,
+    read: async () => undefined,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const mount = (controls: object) =>
+    act(async () => {
+      mounted.map = { ...mounted.map, controls };
+      for (const listener of listeners) listener();
+    });
+  return { mounted: mounted as unknown as ClientUi, mount };
+}
+
+function draw(library: unknown, element: ReactNode, mounted = nothingMounted) {
+  const ui = editionUi(mounted, library, vi.fn());
   const host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   act(() =>
@@ -71,32 +99,69 @@ describe("the library's pieces over the loader's members", () => {
     expect(onActivate).toHaveBeenCalledOnce();
   });
 
+  it("draws the same as with the four controls mounted, reading each once", () => {
+    const form = (
+      <>
+        <ShToggleRow label="Show cards" checked onChange={() => {}} />
+        <ShButton onActivate={() => {}}>Reload</ShButton>
+        <ShSliderRow label="Opacity" value={40} min={0} max={100} onChange={() => {}} />
+        <ShTextField id="name" label="Name" value="Week" onChange={() => {}} />
+      </>
+    );
+    const access = libraryAccess("count");
+    const library = { DialogButton, ToggleField, SliderField, TextField };
+    const lent = draw(counted(library, access), form).host;
+    const drawn = lent.innerHTML;
+    expect(lent.querySelectorAll("[data-lent]")).toHaveLength(4);
+    expect(access.report().capabilities.controls?.members).toEqual({
+      DialogButton: 1,
+      ToggleField: 1,
+      SliderField: 1,
+      TextField: 1,
+    });
+    act(() => root?.unmount());
+    const mounted = mountedWith({
+      ActionButton: DialogButton,
+      ToggleRow: ToggleField,
+      SliderRow: SliderField,
+      TextInput: TextField,
+    });
+    expect(draw({}, form, mounted).host.innerHTML).toBe(drawn);
+  });
+
+  it("draws its own row where the library refuses the read", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const refusing = counted({ ToggleField }, libraryAccess("deny:controls"));
+    const row = <ShToggleRow label="Show cards" checked onChange={() => {}} />;
+    const { host } = draw(refusing, row);
+    expect(host.textContent).toContain("Show cards");
+    expect(host.querySelector("[data-lent]")).toBeNull();
+  });
+
   it("draws the client's row once the client has it mounted", async () => {
-    const listeners = new Set<() => void>();
-    const mounted = {
-      map: { reportFailure: () => {} } as Record<string, unknown>,
-      read: async () => undefined,
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    };
-    const ui = editionUi(mounted as unknown as ClientUi, {}, vi.fn());
-    const host = document.body.appendChild(document.createElement("div"));
-    root = createRoot(host);
-    act(() =>
-      root?.render(
-        <ShProvider pluginId="quicklayer" ui={ui.port}>
-          <ShToggleRow label="Show cards" checked={false} onChange={() => {}} />
-        </ShProvider>,
-      ),
+    const { mounted, mount } = changingClient();
+    const { host } = draw(
+      {},
+      <ShToggleRow label="Show cards" checked onChange={() => {}} />,
+      mounted,
     );
     expect(host.querySelector("[data-lent=toggle]")).toBeNull();
-    mounted.map = { ...mounted.map, controls: { ToggleRow: ToggleField } };
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
+    await mount({ ToggleRow: ToggleField });
     expect(host.querySelector("[data-lent=toggle]")?.textContent).toBe("Show cards");
+  });
+
+  // The loader's library lends the client's own component.
+  it("reads the loader's row no more once the client's is mounted, the focus on it", async () => {
+    const { mounted, mount } = changingClient();
+    const access = libraryAccess("count");
+    const row = <ShToggleRow label="Show cards" checked onChange={() => {}} />;
+    const { host } = draw(counted({ ToggleField }, access), row, mounted);
+    const toggle = host.querySelector<HTMLButtonElement>("[data-lent=toggle]");
+    toggle?.focus();
+    await mount({ ToggleRow: ToggleField });
+    expect(host.querySelector("[data-lent=toggle]")).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(access.report().capabilities.controls?.members).toEqual({ ToggleField: 1 });
   });
 
   it("draws its own row without the loader's, and in place of one that throws", () => {
