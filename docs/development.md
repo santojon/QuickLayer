@@ -121,8 +121,9 @@ the others:
 QL_QA_OWN_TAB=1 pnpm exec vite build --mode development
 ```
 
-That build keeps the settings in memory with the own tab turned on, writing
-nothing.
+That build keeps only the settings in memory, with the own tab turned on. The
+history, the restore points and the panel's folder are still written; add
+`QL_QA_SESSIONS` to keep them in memory too.
 
 A production build ignores the five variables, and the package refuses a build
 made with any of them. Build normally before packing.
