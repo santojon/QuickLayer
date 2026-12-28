@@ -54,6 +54,7 @@ function mountedWith(map: Partial<ClientUiMap>) {
     read: vi.fn(async () => mounted.report()),
     report: () => ({
       build: null,
+      buildFrom: "none" as const,
       unnamedBuild: true,
       reactVersion: null,
       clientsReact: true,

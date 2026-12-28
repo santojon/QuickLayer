@@ -19,6 +19,7 @@ python3 -m venv .venv
 ## Getting started
 
 ```bash
+node scripts/ci/siblings.mjs  # the libraries package.json links, beside this folder
 pnpm install
 pnpm check
 ```

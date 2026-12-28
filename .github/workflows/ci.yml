@@ -34,6 +34,8 @@ jobs:
           python-version: "3.11"
 
       - run: python -m pip install ruff==0.15.16
+      # The libraries package.json takes by `link:`, cloned and built beside the repository.
+      - run: node scripts/ci/siblings.mjs
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
       - run: pnpm run build

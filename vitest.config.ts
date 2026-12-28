@@ -11,7 +11,7 @@ export default defineConfig({
   resolve: { dedupe: ["react", "react-dom"] },
   test: {
     environment: "jsdom",
-    include: ["tests/**/*.test.{ts,tsx}"],
+    include: ["tests/**/*.test.{ts,tsx,mjs}"],
     setupFiles: ["tests/prepare.ts"],
     server: { deps: { inline: ["@shelveslabs/ui", "@shelveslabs/quicklayer-core"] } },
   },
