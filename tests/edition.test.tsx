@@ -130,6 +130,21 @@ describe("the edition under the loader", () => {
     await act(async () => root.unmount());
   });
 
+  it("leads to the cards only in the panel layout, with a card to go to", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("__QL_QA_PANEL__", "clean");
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    // Nothing played yet, and no menu open: no card beside it.
+    expect(box.textContent).not.toContain("Go to the cards");
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
   it("marks its icon in the loader's list while a newer version is out", async () => {
     const client = standIn({ latest_release: () => ({ version: "9.0.0" }) });
     const plugin = start(client.loader);
@@ -226,6 +241,28 @@ describe("the edition under the loader", () => {
     start({ ...client.loader, toast });
     expect(methodOf(answers, "notice")?.()).toBe(true);
     expect(toast.mock.calls[0]?.[0]).toMatchObject({ title: "QuickLayer" });
+    vi.unstubAllGlobals();
+  });
+
+  it("compares the panel's looks, writing the history and none of the settings", async () => {
+    const client = standIn();
+    const saved = { cardMode: "list", showIcons: false };
+    client.values.set("settings/values", saved);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("__QL_QA_PANEL__", "clean");
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.textContent).toContain("Panel test");
+    await act(async () => box.querySelector<HTMLElement>('[role="option"]')?.click());
+    await settled();
+    expect(client.values.get("settings/values")).toBe(saved);
+    expect(client.values.get("panel/panel-sections")).toBe(OPEN);
+    expect([...client.values.keys()]).toContain("history/meta");
+    expect(client.call.mock.calls.map(([method]) => method)).not.toContain("latest_release");
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   });
 

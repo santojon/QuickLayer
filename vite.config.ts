@@ -6,8 +6,8 @@ import { bundledPackages } from "./scripts/bundled-packages.mjs";
 
 // A development build may take QL_QA_SESSIONS, a scenario of the core's, for sessions in memory;
 // QL_QA_NATIVE_SECTIONS, for the sections in the client's tabs on; QL_QA_OWN_TAB, for the own tab
-// on; QL_QA_LOCALE, a language tag; and QL_QA_LIBRARY_ACCESS, to count or refuse the reads of the
-// loader's library.
+// on; QL_QA_LOCALE, a language tag; QL_QA_LIBRARY_ACCESS, to count or refuse the reads of the
+// loader's library; and QL_QA_PANEL, to compare the looks of the cards' panel.
 const qa = (mode: string, name: string) =>
   mode === "development" ? (process.env[name] ?? "") : "";
 
@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => ({
     __QL_QA_OWN_TAB__: JSON.stringify(qa(mode, "QL_QA_OWN_TAB") !== ""),
     __QL_QA_LOCALE__: JSON.stringify(qa(mode, "QL_QA_LOCALE")),
     __QL_QA_LIBRARY_ACCESS__: JSON.stringify(qa(mode, "QL_QA_LIBRARY_ACCESS")),
+    __QL_QA_PANEL__: JSON.stringify(qa(mode, "QL_QA_PANEL")),
   },
   resolve: {
     alias: [

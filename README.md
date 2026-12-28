@@ -88,9 +88,9 @@ of the Shelves Labs site says what each screen does.
   have been playing: the game running now first, then the ones that matter
   lately, each with its art and the reason it is there. With nothing honest
   to say, one dim note says so.
-- Stacked against the menu (the default), as a list or as a grid of 2, 3, 4
-  or 6, with icons or without, in the client's look or QuickLayer's clean one;
-  the settings are in the panel.
+- Stacked against the menu (the default), as a list, as a grid of 2, 3, 4 or 6
+  or as a panel beside the menu, with icons or without, in the client's look or
+  QuickLayer's clean one; the settings are in the panel.
 - Selecting a card opens its game in the statistics; its menu also opens the
   game's page, plays it or hides it from the cards. When something widens the
   menu, like another plugin's column or the friends' chat, the cards step aside

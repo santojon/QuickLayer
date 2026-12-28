@@ -10,7 +10,7 @@ import type { HostUiPort } from "@shelveslabs/ui";
 import { isObject, memberOf, methodOf, tried } from "./shape";
 
 const MEMBERS = {
-  focus: ["FocusTarget", "buttonCodes"],
+  focus: ["FocusTarget", "buttonCodes", "unconfirmedCodes"],
   choice: [
     "openMenu",
     "ActionMenu",
@@ -148,6 +148,8 @@ function lookWhileLoaded(look: ClientLookSource) {
 export interface ClientExtras {
   /** Moves the focus to an element of the main window through the client's window. */
   readonly moveTo?: (element: Element) => boolean;
+  /** Whether the focus may move to an element of the cards. */
+  readonly mayMove?: (element: Element) => boolean;
   readonly keyboard?: HostUiPort["keyboard"];
   /** The client's look, whose colours, corners and font the library gives its own pieces. */
   readonly look?: ClientLookSource;
@@ -162,6 +164,11 @@ export interface EditionUi {
   /** The own port without the client's look either: the library's pieces in the library's colours,
    *  as QuickLayer 0.2.1 drew every root. */
   readonly plain: HostUiPort;
+  /** The port of the cards the panel draws: the focus moves only by the controller. */
+  readonly cards: HostUiPort;
+  /** The port of the cards drawn apart from the panel, for touch: none of their stops is the
+   *  client's, and no request moves the client's focus. */
+  readonly touch: HostUiPort;
   /** Looks for the client's members still absent. */
   read(): void;
   stop(): void;
@@ -191,16 +198,27 @@ export function editionUi(
   const port: Record<string, unknown> = { ...shared };
   const own: Record<string, unknown> = { ...shared };
   const plain: Record<string, unknown> = { ...shared, clientLook: undefined };
-  const fill = (target: Record<string, unknown>, left: ReadonlySet<string>) => {
+  const cards: Record<string, unknown> = { ...shared };
+  const touch: Record<string, unknown> = { ...shared };
+  // A move the cards do not take leaves the focus where it is, never to the element's own focus.
+  const moveInCards = (element: Element) =>
+    client.mayMove?.(element) ? (client.moveTo?.(element) ?? false) : true;
+  const fill = (
+    target: Record<string, unknown>,
+    left: ReadonlySet<string>,
+    moveTo = client.moveTo,
+  ) => {
     const lenders = { sources: [mounted.map as HostUiPort, lent], atDraw };
     for (const family of FAMILIES) target[family] = familyOf(family, lenders, left);
-    if (client.moveTo) target.focus = { ...(target.focus as object), moveTo: client.moveTo };
+    if (moveTo) target.focus = { ...(target.focus as object), moveTo };
   };
   // The roots draw again once told, so a member that comes is drawn at once.
   const refresh = () => {
     fill(port, failed);
     fill(own, new Set([...failed, ...CONTROLS]));
     fill(plain, new Set([...failed, ...CONTROLS]));
+    fill(cards, failed, moveInCards);
+    fill(touch, new Set([...failed, "focus.FocusTarget"]), () => true);
     for (const listener of [...listeners]) listener();
   };
   // A member that threw while it was drawn stays off until the plugin unloads.
@@ -211,13 +229,15 @@ export function editionUi(
     refresh();
   };
   own.reportFailure = port.reportFailure;
-  plain.reportFailure = port.reportFailure;
+  for (const each of [plain, cards, touch]) each.reportFailure = port.reportFailure;
   refresh();
   const unsubscribe = mounted.subscribe(refresh);
   return {
     port: port as HostUiPort,
     own: own as HostUiPort,
     plain: plain as HostUiPort,
+    cards: cards as HostUiPort,
+    touch: touch as HostUiPort,
     read: () => void mounted.read(),
     stop: () => {
       unsubscribe();

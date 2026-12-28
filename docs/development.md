@@ -128,7 +128,23 @@ That build keeps only the settings in memory, with the own tab turned on. The
 history, the restore points and the panel's folder are still written; add
 `QL_QA_SESSIONS` to keep them in memory too.
 
-A production build ignores the five variables, and the package refuses a build
+A sixth variable compares the looks of the cards' panel on the device:
+
+```bash
+QL_QA_PANEL=native-surface pnpm exec vite build --mode development
+```
+
+That build draws the cards as the panel and puts a **Panel test** section on
+top of QuickLayer's own panel, which changes the look at once: native or clean,
+over one surface or without it, with the header or not, below the client's
+status bar or over it, and wide. The variable's words, separated by commas, are
+the look it starts with: `native-surface`, `native-cards`, `clean-surface` or
+`clean`, then `wide`, `headless` and `over-bar`. It reads the settings saved on
+the device and keeps every change to them in memory, with the update check off.
+The history is the device's own and goes on being written; add
+`QL_QA_SESSIONS` for a sample one in memory.
+
+A production build ignores the six variables, and the package refuses a build
 made with any of them. Build normally before packing.
 
 ## CI and releases

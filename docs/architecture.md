@@ -161,11 +161,20 @@ more before they give up. Each time the cards are taken away, a debug line in th
 says why. The cards follow the menu as it opens, closes or changes width.
 
 The cards show only while the menu is open and narrow, in the area left of the menu, between the
-client's top and bottom bars; the stack sits against the menu at the top. Their sizes and colours
-are the core's `--ql-*` tokens, so a theme that sets them reaches the cards. A wide menu means
-something holds the room beside it, another plugin's column or the friends' chat, so the cards step
-aside until it narrows again. They also stay away while another copy of QuickLayer records play:
-that copy draws its own.
+client's top and bottom bars; the stack sits against the menu at the top, and the panel joins the
+menu, as tall as the area. Their sizes and colours are the core's `--ql-*` tokens, so a theme that
+sets them reaches the cards. A wide menu means something holds the room beside it, another plugin's
+column or the friends' chat, so the cards step aside until it narrows again. They also stay away
+while another copy of QuickLayer records play: that copy draws its own.
+
+In the panel layout the controller reaches the cards. The client closes the Quick Access menu when
+the main window's navigation takes the focus, so while QuickLayer's panel shows, the cards are a
+portal drawn from it, part of its navigation (`src/cards-way.tsx`), and the panel's first row leads
+to them. The row is there only with a card to go to, and while the client gives its focus target
+and the codes of A and of the directions. The client answers a press in the panel's window, and a
+press on a card reaches the main one, so A and the directions are answered there. While another tab
+shows, the cards are drawn on their own, with stops the client does not know, and a touch opens a
+game's play without moving the client's focus.
 
 ## One capture per client
 

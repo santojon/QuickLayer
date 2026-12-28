@@ -6,5 +6,7 @@ declare const __QL_QA_NATIVE__: boolean;
 declare const __QL_QA_OWN_TAB__: boolean;
 /** The language a development build forces; empty otherwise. */
 declare const __QL_QA_LOCALE__: string;
+/** The panel's look a development build that compares them starts with; empty otherwise. */
+declare const __QL_QA_PANEL__: string;
 /** How a development build counts or refuses the reads of the loader's library; empty otherwise. */
 declare const __QL_QA_LIBRARY_ACCESS__: string;

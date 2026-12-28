@@ -254,6 +254,22 @@ describe("the pieces the UI library draws with", () => {
     expect(focus?.buttonCodes).toEqual({ OK: 1 });
   });
 
+  it("moves the focus to a card only when the way in lets it, and never by the touch port", () => {
+    const { mounted } = mountedWith({});
+    const moveTo = vi.fn(() => true);
+    let open = false;
+    const ui = editionUi(mounted, library, vi.fn(), { moveTo, mayMove: () => open });
+    const card = document.createElement("div");
+    expect(ui.cards.focus?.moveTo?.(card)).toBe(true);
+    expect(ui.touch.focus?.moveTo?.(card)).toBe(true);
+    expect(moveTo).not.toHaveBeenCalled();
+    open = true;
+    expect(ui.cards.focus?.moveTo?.(card)).toBe(true);
+    expect(moveTo).toHaveBeenCalledTimes(1);
+    expect(ui.cards.focus?.FocusTarget).toBe(libraryTarget);
+    expect(ui.touch.focus?.FocusTarget).toBeUndefined();
+  });
+
   it("leaves the confirmation to the library's own dialog", () => {
     const { mounted } = mountedWith({});
     expect(editionUi(mounted, library, vi.fn()).port.dialogs?.ConfirmPrompt).toBeUndefined();
