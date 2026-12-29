@@ -10,6 +10,7 @@ import {
   createClientPlaces,
   createClientReact,
   createClientUi,
+  createCollectionStore,
   createMainWindow,
   createOnScreenKeyboard,
   createQuickAccessSections,
@@ -77,6 +78,7 @@ import type { Call, Loader } from "./loader";
 import { localeSource } from "./locale";
 import { ownTabOver } from "./own-tab";
 import { Cards, ListIcon, Panel, Statistics, StripIcon } from "./panel";
+import { gameGroups } from "./collections";
 import { type CardRoots, cardRoots } from "./portals";
 import { playImport } from "./play-import";
 import { addressOpener, menuCloser, pageOpener, statsRoute } from "./pages";
@@ -211,6 +213,7 @@ function contextOf(
     route,
     clientPlaytime: clientPlaytime(apps),
     names: gameNames(apps),
+    groups: gameGroups(createCollectionStore({ global: scope })),
     nativeAreas: NATIVE_AREAS,
     sections: panelSections(device, (error) => warn("the panel's sections", error)),
     cardsFocus: createCardsFocus(),

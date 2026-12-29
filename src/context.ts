@@ -19,6 +19,7 @@ import type {
   HistoryFiles,
   OwnTabPort,
   PanelSettings,
+  StatsPageProps,
   StatsScreen,
 } from "@shelveslabs/quicklayer-core/presentation";
 import { QUICKLAYER_ID } from "@shelveslabs/quicklayer-core/presentation";
@@ -52,6 +53,8 @@ export interface EditionContext {
   readonly files?: HistoryFiles;
   /** The way to other programs' play history for the import. */
   readonly playFiles?: PlayFilesPort;
+  /** The user's collections, read as the statistics page opens. */
+  readonly groups?: () => NonNullable<StatsPageProps["groups"]>;
   readonly route?: StatsRoute;
   readonly clientPlaytime: ClientPlaytime;
   /** The client's name for a game whose sessions have none. */

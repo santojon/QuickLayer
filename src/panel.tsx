@@ -106,6 +106,7 @@ export function CardsRow({ ctx }: { readonly ctx: EditionContext }) {
 
 export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
   const [start] = useState(() => ctx.route?.take());
+  const [groups] = useState(() => ctx.groups?.());
   useEffect(() => ctx.readUi(), [ctx]);
   return (
     <div style={ROOM}>
@@ -123,6 +124,7 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
         screen={start?.screen}
         files={ctx.files}
         playFiles={ctx.playFiles}
+        groups={groups}
       />
     </div>
   );
