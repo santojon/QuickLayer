@@ -63,6 +63,7 @@ flowchart TB
 | `ClientPlaytime` | `src/art.ts` | the client's own total for a game, beside QuickLayer's |
 | `ArtSource` | `src/art.ts` | each card's art, the client's copy of a file first, then the store's |
 | `HistoryFiles` | `src/files.ts` | the user's folders and the export file in them, through the backend; the core draws the picker |
+| the import's files | `src/play-import.ts` | another program's play history through the backend, the account's id for a number in it and the time zone kept for local times; nothing where the core has no importer |
 | notices | `src/notices.ts`, `src/loader.ts` | the core's notices and the update notice on the first toaster lent: the entry's object, the connected one, then the library's; with none, only the log. Each carries the core's notice picture in place of the logo |
 | `TabSectionsPort` | `src/tab-sections.ts` | the places in the client's Performance and Quick Settings tabs, from `@open-gaming-tools/steam`'s Quick Access sections, and the sections drawn there |
 | `CardActions` | `src/actions.ts` | what a card does: the statistics, the game's page and its start through the client's own calls (else the page by its path), back to the running game, leaving the game out |
@@ -83,6 +84,10 @@ every account, capture not available.
 main.py                 the backend's entry: the methods the frontend calls
 backend/
 ├── quicklayer_files.py the plugin's files, the export and import, the account's id
+├── quicklayer_play_chosen.py a play history file the user picked
+├── quicklayer_play_files.py the play history other programs keep on the device, found and copied
+├── quicklayer_play_tables.py the tables asked for, read from such a copy
+├── quicklayer_reading.py one reading at a time: its time limit, its stop, why it is refused
 └── quicklayer_updates.py the newest release above the installed version
 src/
 ├── index.tsx           the entry the loader calls on each load
@@ -95,6 +100,7 @@ src/
 ├── settings.ts         the declared settings over the backend's `settings` folder
 ├── account.ts, battery.ts, locale.ts, art.ts, files.ts
 │                       the other bindings
+├── play-import.ts      the way to another program's play history, for the core's importers
 ├── images.ts           the store's images kept on the device, for the cards' art
 ├── notices.ts          the core's notices and the update notice as the loader's toasts
 ├── tab-sections.ts     the client's tabs as places for the core's sections
@@ -218,6 +224,10 @@ named arguments and run their file work off the loader's event loop:
 | `start_folder` | the folder the file picker starts in, inside the home folder |
 | `list_folder` | one folder's subfolders and files, without hidden ones, for the file picker |
 | `save_text`, `open_text` | the export, under a name no file there holds, and the import of a `.json` or `.slvault` file, only inside the home folder |
+| `find_play_history` | given a `place`, one of the two the backend knows, each account's play history another program keeps there: the account's number, the size and the last change, with no file opened |
+| `read_play_history` | given a `place`, an `account`, a `format` and the `tables` with their columns, that database as one JSON text: `{ok, text}`, or `{ok: false, reason}` with a fixed code |
+| `read_chosen_play` | given a `path` in the home folder, the `endings` read and the names `never` read, the text of an export, or the tables of a database or of an `archive` that packs one, answered the same way |
+| `stop_play_reading` | ends the reading going on, which answers `stopped` |
 | `latest_release` | the newest release above the installed version, a pre-release only while the channel the settings saved is the beta one, or nothing; with its package, the release's `.zip`, and the package's digest |
 | `download_release` | given a `version`, saves the package of that release, when it is newer than the installed one and offered on the channel the settings saved, in `~/Downloads` (else `~/Desktop`), once its SHA-256 matches the release's digest: `{ok, path}`, or `{ok: false, error}` with a code the panel tells in a sentence of its own |
 
@@ -249,6 +259,41 @@ followed. A value, an export or an import larger than any history is refused,
 and a file is read only when it is a regular one, never past that size. The
 install's secret is made once, even by two first calls at the same time.
 [history.md](history.md) lists the files.
+
+The play history of other programs is looked for only when the frontend asks, in the folder the
+loader keeps the plugins' data in and only at the places the backend lists. Folders are opened one
+by one from there and a link is never followed.
+
+A database is never opened where it is, as SQLite makes files beside one it opens. It is copied
+with its `-wal` and `-shm`, up to 64 MiB each, into a temporary folder in the plugin's own, and
+copied again when it changed meanwhile, three times at most. The copy is opened read-only, only
+the tables and columns asked for that it has are read, up to 50,000 rows a table and 16 Mi
+characters in all, and it is removed at the end, whatever the end; what a power loss leaves goes
+at the next start or reading. There is one reading at a time, off the event loop, over within 25 seconds.
+A file the user picks is read under the same limits, an export up to 16 MiB. From an archive of up
+to 512 MiB only the manifest and the database it names are taken, by their exact names; an archive
+with a path that leaves its folder, a link or a name twice is refused whole. The backend keeps its
+own list of files never read, keys of the user's or of this install's, to which the frontend only
+adds; it holds for the file picked and for the two taken from an archive. Nothing is picked from
+the folders the loader keeps the plugins' data and settings in.
+
+A refusal is a code, and nothing of the file or of the account goes to the log:
+
+| Code | Why |
+|---|---|
+| `missing` | no such file |
+| `unreadable` | a file the plugin may not read, or a link |
+| `in-use` | the database kept changing while it was copied; a later try may do |
+| `unsettled` | a `-journal` beside the database: a change half written, or a program that keeps the file there; only the program that writes it can tell |
+| `damaged` | not a database or an archive, or one cut short; a `-wal` cut short only gives fewer rows, as SQLite reads what is whole in it |
+| `not-this-source` | a name or an ending never read, or an archive without the two files |
+| `unsafe` | an archive that names paths outside it, holds links or repeats a name |
+| `too-large`, `too-many` | past the limits above |
+| `no-room` | no space on the device for the copy |
+| `unsupported` | this Python comes without SQLite |
+| `busy` | another reading is going on |
+| `stopped`, `timed-out` | ended before it was done |
+| `bad-request` | a part of the request is missing or is not one the backend takes |
 
 The frontend gives up on a call that has waited 30 seconds, longer than any
 write the backend makes, so only a backend that is gone ends a call that way.

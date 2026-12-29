@@ -70,9 +70,21 @@ Usually out of scope, unless they lead to a practical exploit:
   written only to a folder inside your home folder, after following any
   symbolic link, under a plain file name ending in `.json` or `.slvault`, never
   over a file already there. An import or restore reads only a regular file
-  inside your home folder ending in `.json` or `.slvault`, up to 16 MiB;
-  a restore shows what the file holds before anything changes, and a restore
-  point is saved before each import and restore.
+  inside your home folder ending in `.json` or `.slvault`, up to 16 MiB, and
+  never one the backend lists as holding a key; a restore shows what the file
+  holds before anything changes, and a restore point is saved before each
+  import and restore.
+- **Another program's play history is only read.** For an import you ask for,
+  the backend finds the databases of the programs it knows, in the loader's
+  data folder and without following a link, copies one into the plugin's own
+  folder, reads the tables the import needs from the copy, and removes it.
+  Nothing is written in the other program's folder, no other file there is
+  opened, and a refusal says a fixed reason, never what the file holds. A
+  file you pick is read under the same limits, only inside your home folder;
+  an archive is never unpacked, only the two files the import needs are read.
+  A file that holds a key, by the backend's own list, is refused, whoever
+  asks, in an archive too, and so is anything in the loader's data and
+  settings folders.
 - **Your Steam account ID is not stored.** The backend turns it into a
   32-character id with a random secret made on the first start and kept
   beside the history. The id stays the same for one account on this install

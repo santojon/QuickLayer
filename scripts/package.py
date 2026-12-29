@@ -31,7 +31,14 @@ QA_MARKS = (
     b"QA library access",
 )
 BUNDLED = "dist/packages.json"
-BACKEND = ["backend/quicklayer_files.py", "backend/quicklayer_updates.py"]
+BACKEND = [
+    "backend/quicklayer_files.py",
+    "backend/quicklayer_play_chosen.py",
+    "backend/quicklayer_play_files.py",
+    "backend/quicklayer_play_tables.py",
+    "backend/quicklayer_reading.py",
+    "backend/quicklayer_updates.py",
+]
 REQUIRED = [*ROOT_FILES, ICON, NOTICES, "dist/index.js", BUNDLED, *BACKEND]
 # The licences a package the bundle carries, and the plugin itself, may be under.
 LICENSES = {"MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"}

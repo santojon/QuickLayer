@@ -1,5 +1,6 @@
 """QuickLayer's backend under Decky Loader: the plugin's files in the folder the loader gives it,
-the history's export and import in the user's home folder, and the update's download there."""
+the history's export and import in the user's home folder, the update's download there, and the
+play history other programs keep on the device."""
 
 import asyncio
 import functools
@@ -12,16 +13,25 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bac
 
 import decky  # noqa: E402
 import quicklayer_files as files  # noqa: E402
+import quicklayer_play_chosen as play_chosen  # noqa: E402
+import quicklayer_play_files as play_files  # noqa: E402
+import quicklayer_reading as reading  # noqa: E402
 import quicklayer_updates as updates  # noqa: E402
 
 SETTINGS_VARIABLE = "DECKY_PLUGIN_SETTINGS_DIR"
+DATA_VARIABLE = "DECKY_PLUGIN_RUNTIME_DIR"
+
+
+def given_folder(variable: str) -> str:
+    return os.environ.get(variable) or getattr(decky, variable, "")
 
 
 @functools.cache
 def values() -> files.Values:
     """Made at the first call: the loader names the plugin's folder by then."""
-    named_folder = os.environ.get(SETTINGS_VARIABLE) or getattr(decky, SETTINGS_VARIABLE, "")
-    return files.Values(named_folder or os.path.expanduser("~/.config/quicklayer"))
+    return files.Values(
+        given_folder(SETTINGS_VARIABLE) or os.path.expanduser("~/.config/quicklayer")
+    )
 
 
 def named(args: tuple, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -33,6 +43,19 @@ def named(args: tuple, kwargs: dict[str, Any]) -> dict[str, Any]:
 
 def home() -> str:
     return str(Path.home())
+
+
+def plugins_data() -> Path:
+    """The folder that holds each plugin's data: this plugin's is one of those in it."""
+    own = given_folder(DATA_VARIABLE)
+    return Path(own).parent if own else Path(home(), "homebrew", "data")
+
+
+def plugins_folders() -> list[Path]:
+    """The folders that hold every plugin's data and settings."""
+    own = given_folder(SETTINGS_VARIABLE)
+    settings = Path(own).parent if own else Path(home(), "homebrew", "settings")
+    return [plugins_data(), settings]
 
 
 def beta_wanted() -> bool:
@@ -53,6 +76,8 @@ def download(version: Any) -> dict[str, Any]:
 
 
 class Plugin:
+    readings = reading.Turn()
+
     async def read_value(self, *args: Any, **kwargs: Any) -> Any:
         return await asyncio.to_thread(values().read, named(args, kwargs)["name"])
 
@@ -81,6 +106,27 @@ class Plugin:
     async def open_text(self, *args: Any, **kwargs: Any) -> str:
         return await asyncio.to_thread(files.open_text, home(), named(args, kwargs)["path"])
 
+    async def find_play_history(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        place = named(args, kwargs).get("place")
+        return await asyncio.to_thread(play_files.found_at, plugins_data(), place)
+
+    async def read_play_history(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        given = named(args, kwargs)
+        return await self.readings.take(
+            functools.partial(play_files.read_kept, plugins_data(), values().folder, given)
+        )
+
+    async def read_chosen_play(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        given = named(args, kwargs)
+        return await self.readings.take(
+            functools.partial(
+                play_chosen.read_chosen, home(), plugins_folders(), values().folder, given
+            )
+        )
+
+    async def stop_play_reading(self, *args: Any, **kwargs: Any) -> None:
+        self.readings.stop()
+
     async def latest_release(self, *args: Any, **kwargs: Any) -> dict[str, str] | None:
         return await asyncio.to_thread(latest)
 
@@ -89,6 +135,8 @@ class Plugin:
 
     async def _main(self) -> None:
         decky.logger.info(f"QuickLayer backend loaded; values in {values().folder}")
+        await asyncio.to_thread(play_files.clear_copies, values().folder)
 
     async def _unload(self) -> None:
+        self.readings.stop()
         decky.logger.info("QuickLayer backend unloaded")
