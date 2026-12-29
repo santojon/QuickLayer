@@ -2,7 +2,11 @@
 // reader serves every copy of the plugin the client loads, kept on the client's global object;
 // each copy reads the last report it holds.
 import { type Battery, type BatteryReport, createBattery } from "@open-gaming-tools/steam";
-import type { BatterySource } from "@shelveslabs/quicklayer-core";
+import {
+  type BatterySource,
+  type PowerSource,
+  powerFromBattery,
+} from "@shelveslabs/quicklayer-core";
 
 const RELAY = Symbol.for("quicklayer.battery");
 
@@ -57,4 +61,10 @@ function relayOf(scope: object): Battery | undefined {
 export function batterySource(scope: object): BatterySource | undefined {
   const battery = relayOf(scope);
   return battery && { current: () => readingOf(battery.last()) };
+}
+
+/** The battery as the engine's power source: what feeds the device and the level. */
+export function powerSource(scope: object): PowerSource | undefined {
+  const battery = batterySource(scope);
+  return battery && powerFromBattery(battery);
 }

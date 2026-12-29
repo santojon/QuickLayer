@@ -66,7 +66,7 @@ import { cardActions } from "./actions";
 import { accountSource } from "./account";
 import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside } from "./beside";
-import { batterySource } from "./battery";
+import { powerSource } from "./battery";
 import { type CardsWay, cardsWay, pressOf } from "./cards-way";
 import { lifecycleSource } from "./capture";
 import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
@@ -158,7 +158,7 @@ function engineOver(scope: Window, call: Call, settings: Settings, lifecycle: Ap
     ...historyOf(call, account),
     source,
     account: account.source,
-    battery: batterySource(scope),
+    power: powerSource(scope),
     clock: systemClock,
     scheduler: systemScheduler,
     settings: engineSettings(settings.port.get()),

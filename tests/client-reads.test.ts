@@ -9,7 +9,7 @@ import { manualTime } from "@shelveslabs/quicklayer-core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { accountSource } from "../src/account";
 import { artSource, clientPlaytime, gameNames } from "../src/art";
-import { batterySource, readingOf } from "../src/battery";
+import { batterySource, powerSource, readingOf } from "../src/battery";
 import { localeSource } from "../src/locale";
 
 const USER = "76561198000000001";
@@ -155,6 +155,46 @@ describe("the battery", () => {
     const sessions = engine.historyView()?.view.sessions ?? [];
     expect(sessions[0]?.battery).toEqual({ state: "charge", from: 99, to: 99 });
     expect(batteryPerHour(sessions, 0).size).toBe(0);
+    await engine.dispose();
+  });
+
+  it("gives the engine the battery as power, and a session its time on each supply", async () => {
+    let report: ((value: unknown) => void) | undefined;
+    const power = powerSource(
+      clientWith((callback) => {
+        report = callback;
+      }),
+    );
+    report?.({ bHasBattery: true, eACState: 2, eBatteryState: 3, flLevel: 0.99 });
+    const time = manualTime();
+    let sink: CaptureSink | undefined;
+    const engine = createEngine({
+      kv: memoryKeyValue(),
+      storage: "memory",
+      clock: time.clock,
+      scheduler: time.scheduler,
+      source: {
+        id: "test",
+        start: (next) => {
+          sink = next;
+          return { stop: () => {} };
+        },
+      },
+      power,
+    });
+    await engine.start();
+    sink?.({ kind: "app.start", appId: 620 });
+    sink?.({ kind: "idle", state: "active" });
+    await settled();
+    time.advance(5 * MINUTE);
+    sink?.({ kind: "idle", state: "active" });
+    await settled();
+    sink?.({ kind: "app.stop", appId: 620 });
+    await settled();
+    const [session] = engine.historyView()?.view.sessions ?? [];
+    expect(session?.battery).toEqual({ state: "charge", from: 99, to: 99 });
+    expect(session?.stretches?.map((stretch) => stretch.supply)).toEqual(["external"]);
+    expect(powerSource({})).toBeUndefined();
     await engine.dispose();
   });
 

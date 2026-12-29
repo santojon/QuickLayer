@@ -10,7 +10,8 @@ While capture is on, QuickLayer records what the Steam client reports about
 games: starts and stops, sleep and wake, and whether you are active or idle.
 Those raw events are turned into **sessions**: one game, from its start to its
 end, with its name, the time you were active, the account that was signed in and, on a
-device with a battery, the battery level at the start and the end.
+device with a battery, the battery level at the start and the end, and how
+long it ran on the battery and on external power.
 
 A session also carries marks for what the client did not report clearly: a
 start or an end that was not seen, a sleep without its wake, a session cut at
