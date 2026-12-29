@@ -156,6 +156,12 @@ a session imported on one device keeps its id when it is exported again from
 there, so passing a file between devices never counts play twice. Entries
 older than two years are left out.
 
+**Import history** opens the import on the statistics page, which also finds
+the play history other programs keep on the device, or reads a file picked
+from one of them, and shows what it would add before anything is stored. It
+reads a copy and never writes in the other program's folder. The games linked
+to its entries are kept for each program, ready for its next import.
+
 ## Full backup and restore points
 
 **Back up everything**, on the **Full backup** row, writes one

@@ -124,7 +124,8 @@ of the Shelves Labs site says what each screen does.
   file in a folder you pick under your home folder.
 - **Import history** reads such a file back, on this device or another one.
   Importing the same file twice adds nothing, and entries that do not check
-  out are skipped and counted.
+  out are skipped and counted. It also takes the play history other programs
+  keep on the device, with a preview first.
 - **Back up everything** saves the whole history with the settings to a
   `quicklayer-<date>.slvault` file; **Restore a backup** shows what it holds
   first. A restore point is saved before each import, restore and delete,

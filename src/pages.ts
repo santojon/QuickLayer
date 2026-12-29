@@ -2,16 +2,22 @@
 // and, where the window does not offer a move, through the loader's navigation, read only then;
 // and an address, opened in the system's browser through the client.
 import type { MainWindow, WindowMove } from "@open-gaming-tools/steam";
+import type { StatsScreen } from "@shelveslabs/quicklayer-core/presentation";
 import { memberOf, methodOf } from "./shape";
 
 export const STATS_PATH = "/quicklayer/stats";
 
+/** Where the page opens: on one game's detail, or on one of its own screens. */
+export interface StatsStart {
+  readonly game?: number;
+  readonly screen?: StatsScreen;
+}
+
 export interface StatsRoute {
   register(page: () => unknown): () => void;
-  /** Opens the page, on one game's detail when given. */
-  open(game?: number): void;
-  /** The game the page was last opened on, once: the page reads it as it opens. */
-  takeGame(): number | undefined;
+  open(start?: StatsStart): void;
+  /** Where the page was last asked to open, once: the page reads it as it opens. */
+  take(): StatsStart;
   back(): void;
 }
 
@@ -100,21 +106,21 @@ export function statsRoute(
   // The Quick Access menu left open would cover the page.
   const closeMenus = menuCloser(window, navigation, warn);
   const openPage = pageOpener(window, navigation, warn);
-  let game: number | undefined;
+  let next: StatsStart = {};
   return {
     register(page) {
       guarded(warn, "the page was not registered", () => add(STATS_PATH, page));
       return () => guarded(warn, "the page was not removed", () => remove(STATS_PATH));
     },
-    open(shown) {
-      game = shown;
+    open(start = {}) {
+      next = start;
       closeMenus();
       openPage(STATS_PATH);
     },
-    takeGame() {
-      const shown = game;
-      game = undefined;
-      return shown;
+    take() {
+      const start = next;
+      next = {};
+      return start;
     },
     back: mover(
       warn,

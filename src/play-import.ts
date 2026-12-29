@@ -1,8 +1,9 @@
 // The way to another program's play history for the import: the databases kept on the device and
 // the files the user picks, read by the backend. The core's importers say what to look for;
 // without them there is no way at all.
+import type { HistoryImporter } from "@shelveslabs/quicklayer-core";
 import type { Call } from "./loader";
-import { memberOf, numberOf, textOf } from "./shape";
+import { isObject, memberOf, numberOf, textOf } from "./shape";
 import { backendKeyValue } from "./storage";
 
 /** What a reading needs to know of the program: each of the core's importers says it. */
@@ -76,9 +77,18 @@ export interface PlayImport {
   /** Keeps the first import's zone for every later one; false when it could not, or when another
    *  is kept. */
   keepTimeZone(timeZone: string): Promise<boolean>;
+  /** The games the user linked at an earlier import from the program: an app id for each key. */
+  links(program: Origin): Promise<PlayLinks>;
+  /** Keeps those links in place of the ones kept before for the program. */
+  keepLinks(program: Origin, links: PlayLinks): Promise<void>;
 }
 
+/** What tells a program's links from another's. */
+type Origin = Pick<HistoryImporter, "origin">;
+type PlayLinks = Readonly<Record<string, number>>;
+
 const ZONE = "import-time-zone";
+const LINKS = "import-links";
 const FAILED: PlayText = { ok: false, reason: "failed" };
 
 function keptOf(value: unknown): KeptPlay[] {
@@ -96,6 +106,13 @@ function zoneOf(value: unknown): ImportZone | null {
   const timeZone = textOf(value);
   return timeZone === undefined ? null : { timeZone, kept: true };
 }
+
+const linksOf = (value: unknown): PlayLinks =>
+  Object.fromEntries(
+    Object.entries(isObject(value) ? value : {}).filter(
+      (link): link is [string, number] => numberOf(link[1]) !== undefined,
+    ),
+  );
 
 const allKept = (found: unknown) => (Array.isArray(found) ? found.flatMap(keptOf) : []);
 
@@ -131,6 +148,16 @@ export function playImport(importers: unknown, call: Call): PlayImport | undefin
         (id) => textOf(id) ?? null,
         () => null,
       ),
+    links: ({ origin }) =>
+      kept.get(LINKS).then(
+        (all) => linksOf(memberOf(all, origin)),
+        () => ({}),
+      ),
+    // A failed read stops here: written over, the other programs' links would go.
+    keepLinks: async ({ origin }, links) => {
+      const all = await kept.get(LINKS);
+      await kept.set(LINKS, { ...(isObject(all) ? all : {}), [origin]: links });
+    },
     timeZone: zone,
     keepTimeZone: async (timeZone) => {
       const now = await zone();

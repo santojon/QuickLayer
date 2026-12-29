@@ -25,6 +25,7 @@ import {
   createI18n,
   createStore,
   engineSettings,
+  HISTORY_IMPORTERS,
   type KeyValue,
   type LeaseState,
   leasedSource,
@@ -77,6 +78,7 @@ import { localeSource } from "./locale";
 import { ownTabOver } from "./own-tab";
 import { Cards, ListIcon, Panel, Statistics, StripIcon } from "./panel";
 import { type CardRoots, cardRoots } from "./portals";
+import { playImport } from "./play-import";
 import { addressOpener, menuCloser, pageOpener, statsRoute } from "./pages";
 import { followTrial, panelTrial, unwritten } from "./qa-panel";
 import {
@@ -205,6 +207,7 @@ function contextOf(
     ui: ui.port,
     readUi: ui.read,
     files: __QL_QA__ ? undefined : historyFiles(call, (key) => i18n.t(key)),
+    playFiles: __QL_QA__ ? undefined : playImport(HISTORY_IMPORTERS, call),
     route,
     clientPlaytime: clientPlaytime(apps),
     names: gameNames(apps),
@@ -220,7 +223,7 @@ function contextOf(
       launch: (appId) => lifecycle.launch(appId),
       openPage: pageOpener(main, navigation, warn),
       closeSideMenus: menuCloser(main, navigation, warn),
-      openStats: (game) => route?.open(game),
+      openStats: (game) => route?.open({ game }),
       onLeave: cards.way.leave,
       warn,
     }),

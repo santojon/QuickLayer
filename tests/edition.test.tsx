@@ -196,6 +196,23 @@ describe("the edition under the loader", () => {
     await act(async () => root.unmount());
   });
 
+  it("opens the import from the panel's history, on the statistics page", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    const button = box.querySelector<HTMLElement>('[aria-label="Import history"]');
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    await act(async () => root.render(page()));
+    expect(box.querySelector(".sh-page")?.textContent).toMatch(/Import/);
+    expect([...client.values.keys()].filter((name) => name.startsWith("points/"))).toEqual([]);
+    await act(async () => root.unmount());
+  });
+
   it("opens the statistics page closing the menus first", async () => {
     const client = standIn();
     start(client.loader);

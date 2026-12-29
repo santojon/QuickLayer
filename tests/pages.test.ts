@@ -55,11 +55,11 @@ describe("the statistics route", () => {
 
   it("keeps the game it opened on for the page to read once", () => {
     const route = statsRoute(hooked(), moves(), reading(), vi.fn());
-    route?.open(42);
-    expect(route?.takeGame()).toBe(42);
-    expect(route?.takeGame()).toBeUndefined();
+    route?.open({ game: 42 });
+    expect(route?.take()).toEqual({ game: 42 });
+    expect(route?.take()?.game).toBeUndefined();
     route?.open();
-    expect(route?.takeGame()).toBeUndefined();
+    expect(route?.take()?.game).toBeUndefined();
   });
 
   it("asks the loader's navigation when the window offers no move", () => {

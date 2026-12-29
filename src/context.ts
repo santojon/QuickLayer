@@ -4,6 +4,7 @@ import type {
   I18n,
   LeaseState,
   NativeArea,
+  PlayFilesPort,
   Store,
   TabSections,
 } from "@shelveslabs/quicklayer-core";
@@ -18,6 +19,7 @@ import type {
   HistoryFiles,
   OwnTabPort,
   PanelSettings,
+  StatsScreen,
 } from "@shelveslabs/quicklayer-core/presentation";
 import { QUICKLAYER_ID } from "@shelveslabs/quicklayer-core/presentation";
 import type { HostUiPort, ShSectionMemory } from "@shelveslabs/ui";
@@ -48,6 +50,8 @@ export interface EditionContext {
   /** Looks again for the client's members the port still lacks. */
   readonly readUi: () => void;
   readonly files?: HistoryFiles;
+  /** The way to other programs' play history for the import. */
+  readonly playFiles?: PlayFilesPort;
   readonly route?: StatsRoute;
   readonly clientPlaytime: ClientPlaytime;
   /** The client's name for a game whose sessions have none. */
@@ -72,4 +76,5 @@ export interface EditionContext {
 }
 
 /** Opens the statistics page, from the panel or from a section in the client's own tabs alike. */
-export const statsOpener = (ctx: EditionContext) => ctx.route && (() => ctx.route?.open());
+export const statsOpener = (ctx: EditionContext, screen?: StatsScreen) =>
+  ctx.route && (() => ctx.route?.open({ screen }));

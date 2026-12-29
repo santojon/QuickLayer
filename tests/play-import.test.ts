@@ -131,4 +131,31 @@ describe("the way to another program's play history", () => {
     expect(await keep({ read_value: denied })).toEqual({ done: false, written: false });
     expect(await keep({ write_value: denied })).toEqual({ done: false, written: true });
   });
+
+  it("keeps the games the user linked, each program's apart, and none it cannot read", async () => {
+    const files = new Map<unknown, unknown>();
+    const answers: Record<string, (args?: Answers) => unknown> = {
+      read_value: (args) => files.get(args?.name),
+      write_value: (args) => void files.set(args?.name, args?.value),
+    };
+    const call = vi.fn(async (method: string, args?: Answers) => answers[method]?.(args));
+    const plays = port(call);
+    expect(await plays.links({ origin: "one" })).toEqual({});
+    await plays.keepLinks({ origin: "one" }, { "rom:7": 42 });
+    await plays.keepLinks({ origin: "two" }, { "rom:7": 99 });
+    await plays.keepLinks({ origin: "one" }, { "rom:8": 43 });
+    expect(await plays.links({ origin: "one" })).toEqual({ "rom:8": 43 });
+    expect(await plays.links({ origin: "two" })).toEqual({ "rom:7": 99 });
+    files.set("panel/import-links", { one: { "rom:8": "43" } });
+    expect(await plays.links({ origin: "one" })).toEqual({});
+  });
+
+  it("leaves the kept links as they are when they cannot be read first", async () => {
+    const call = vi.fn(async (method: string) => {
+      if (method === "read_value") throw denied;
+      return undefined;
+    });
+    await expect(port(call).keepLinks({ origin: "one" }, {})).rejects.toThrow();
+    expect(call).not.toHaveBeenCalledWith("write_value", expect.anything());
+  });
 });

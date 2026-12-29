@@ -46,6 +46,9 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
         nativeAreas={ctx.nativeAreas}
         tabs={ctx.tabs}
         openStats={statsOpener(ctx)}
+        openChanges={statsOpener(ctx, "changes")}
+        openShortSessions={statsOpener(ctx, "short-sessions")}
+        openImport={ctx.files && statsOpener(ctx, "import")}
         updates={ctx.updates}
         ownTab={ctx.ownTab}
         name={NAME}
@@ -102,7 +105,7 @@ export function CardsRow({ ctx }: { readonly ctx: EditionContext }) {
 }
 
 export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
-  const [game] = useState(() => ctx.route?.takeGame());
+  const [start] = useState(() => ctx.route?.take());
   useEffect(() => ctx.readUi(), [ctx]);
   return (
     <div style={ROOM}>
@@ -116,7 +119,10 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
         clientPlaytime={ctx.clientPlaytime}
         names={ctx.names}
         art={ctx.art}
-        game={game}
+        game={start?.game}
+        screen={start?.screen}
+        files={ctx.files}
+        playFiles={ctx.playFiles}
       />
     </div>
   );
