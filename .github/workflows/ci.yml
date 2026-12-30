@@ -43,9 +43,22 @@ jobs:
         run: |
           python -m pip install ziglang==0.17.1 cargo-zigbuild==0.24.0 ruff==0.15.16
 
+      # plugin-sdk is private; the organization's GitHub App reads it.
+      - name: Token that reads plugin-sdk
+        id: sdk
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.ORG_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_BOT_PRIVATE_KEY }}
+          owner: ShelvesLabs
+          repositories: plugin-sdk
+          permission-contents: read
+
       # The libraries package.json takes by `link:`, cloned and built beside the repository, and
       # the repositories the backend's crates come from.
       - run: node scripts/ci/siblings.mjs
+        env:
+          SIBLINGS_TOKEN: ${{ steps.sdk.outputs.token }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
 
@@ -89,8 +102,21 @@ jobs:
           toolchain: stable
           targets: aarch64-apple-darwin, x86_64-apple-darwin
 
+      # plugin-sdk is private; the organization's GitHub App reads it.
+      - name: Token that reads plugin-sdk
+        id: sdk
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.ORG_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_BOT_PRIVATE_KEY }}
+          owner: ShelvesLabs
+          repositories: plugin-sdk
+          permission-contents: read
+
       - name: Checkout the backend's crates (sources only)
         run: node -e 'import("./scripts/ci/siblings.mjs").then((s) => s.prepareCrates("."))'
+        env:
+          SIBLINGS_TOKEN: ${{ steps.sdk.outputs.token }}
 
       - name: Test the backend
         working-directory: native

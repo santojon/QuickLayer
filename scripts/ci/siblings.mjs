@@ -20,10 +20,19 @@ export function linkedRepos(manifest) {
   return specs.flatMap((spec) => /^link:\.\.\/([\w.-]+)$/.exec(spec)?.[1] ?? []);
 }
 
+// With SIBLINGS_TOKEN set, git sends it as a header, so private repositories can be read and the
+// token never goes into the address.
+export function cloneArgs(url, target, token = process.env.SIBLINGS_TOKEN) {
+  const args = ["clone", "--depth=1", `--branch=${BRANCH}`, url, target];
+  if (!token) return args;
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return ["-c", `http.extraHeader=Authorization: basic ${basic}`, ...args];
+}
+
 function clone(repo, target) {
   const owner = OWNERS[repo] ?? "ShelvesLabs";
   const url = `https://github.com/${owner}/${repo}.git`;
-  call("git", ["clone", "--depth=1", `--branch=${BRANCH}`, url, target]);
+  call("git", cloneArgs(url, target));
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: target, encoding: "utf8" });
   const commit = head.trim();
   console.log(`${owner}/${repo} ${BRANCH} at ${commit}`);

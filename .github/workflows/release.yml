@@ -89,10 +89,22 @@ jobs:
           toolchain: stable
 
       - run: python -m pip install ziglang==0.17.1 cargo-zigbuild==0.24.0 ruff==0.15.16
+      # plugin-sdk is private; the organization's GitHub App reads it.
+      - name: Token that reads plugin-sdk
+        id: sdk
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.ORG_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_BOT_PRIVATE_KEY }}
+          owner: ShelvesLabs
+          repositories: plugin-sdk
+          permission-contents: read
+
       # The repositories the backend's crates come from, on the line a release is made from.
       - run: node scripts/ci/siblings.mjs
         env:
           SIBLINGS_BRANCH: main
+          SIBLINGS_TOKEN: ${{ steps.sdk.outputs.token }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
       - run: pnpm run build

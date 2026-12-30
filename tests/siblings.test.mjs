@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { crateRepos, linkedRepos, prepare, prepareCrates } from "../scripts/ci/siblings.mjs";
+import {
+  cloneArgs,
+  crateRepos,
+  linkedRepos,
+  prepare,
+  prepareCrates,
+} from "../scripts/ci/siblings.mjs";
 
 let root = "";
 
@@ -82,5 +88,20 @@ describe("linked libraries", () => {
     const fake = fakeActions({});
     prepareCrates(path.join(root, "edition"), fake);
     expect(fake.done).toEqual(["clone plugin-sdk"]);
+  });
+});
+
+describe("the clone", () => {
+  const url = "https://github.com/ShelvesLabs/plugin-sdk.git";
+
+  it("sends the token as a header and never in the address", () => {
+    const args = cloneArgs(url, "/w/plugin-sdk", "t0k");
+    const basic = Buffer.from("x-access-token:t0k").toString("base64");
+    expect(args.slice(0, 2)).toEqual(["-c", `http.extraHeader=Authorization: basic ${basic}`]);
+    expect(args.join(" ")).not.toContain("t0k");
+  });
+
+  it("clones without a header when there is no token", () => {
+    expect(cloneArgs(url, "/w/plugin-sdk", "")[0]).toBe("clone");
   });
 });
