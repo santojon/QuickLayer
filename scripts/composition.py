@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 # The build's own output, with no file at the same path in the tree.
-BUILT = ("dist/", "THIRD_PARTY_NOTICES")
+BUILT = ("dist/", "bin/", "THIRD_PARTY_NOTICES")
 BUILD = "pnpm run build"
 LOCKED = re.compile(
     r"^  '?(?P<key>[^\s']+)'?:\n    resolution: \{integrity: (?P<integrity>[^,}\s]+)", re.M

@@ -3,7 +3,8 @@
 of, and checks both, a scan for anything shaped like a secret or personal data among them.
 
 The zip holds one folder, the plugin's: the root files, dist/, the backend at its path in the tree,
-the panel's icon and the notices of the packages the bundle carries. Beside it go its manifest
+the compiled backend for the device with the notices of the crates in it, the panel's icon and the
+notices of the packages the bundle carries. Beside it go its manifest
 (where each file comes from), its bill of materials (CycloneDX) and the SHA-256 sums of the three.
 
   package.py                 build the zip from an existing `pnpm run build`
@@ -32,6 +33,7 @@ QA_MARKS = (
 )
 BUNDLED = "dist/packages.json"
 BACKEND = [
+    "backend/quicklayer_bridge.py",
     "backend/quicklayer_files.py",
     "backend/quicklayer_play_chosen.py",
     "backend/quicklayer_play_files.py",
@@ -39,7 +41,12 @@ BACKEND = [
     "backend/quicklayer_reading.py",
     "backend/quicklayer_updates.py",
 ]
-REQUIRED = [*ROOT_FILES, ICON, NOTICES, "dist/index.js", BUNDLED, *BACKEND]
+# The compiled backend main.py starts, built for the device by `pnpm run build:backend`.
+PROGRAM = "bin/linux-x86_64/quicklayer-backend"
+PROGRAM_NOTICES = "bin/THIRD_PARTY_NOTICES.md"
+BUILT = ["dist/index.js", BUNDLED, PROGRAM, PROGRAM_NOTICES]
+REQUIRED = [*ROOT_FILES, ICON, NOTICES, *BACKEND, *BUILT]
+EXECUTABLE = ("main.py", PROGRAM)
 # The licences a package the bundle carries, and the plugin itself, may be under.
 LICENSES = {"MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"}
 BINARIES = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
@@ -60,9 +67,11 @@ PERSONAL = [
     r"/Users/[A-Za-z0-9_-]+/",
     r"/home/(?!deck/)[A-Za-z0-9_-]+/",
     r"192\.168\.[0-9]+\.[0-9]+",
-    r"[A-Za-z0-9._%+-]+@(?:gmail|hotmail|outlook|yahoo|icloud)\.com",
 ]
-LEAKS = re.compile("|".join(CREDENTIALS + PERSONAL).encode())
+EMAIL = r"[A-Za-z0-9._%+-]+@(?:gmail|hotmail|outlook|yahoo|icloud)\.com"
+LEAKS = re.compile("|".join([*CREDENTIALS, *PERSONAL, EMAIL]).encode())
+# A licence text carries its authors' addresses: in the notices only the rest counts.
+NOTICE_LEAKS = re.compile("|".join(CREDENTIALS + PERSONAL).encode())
 KEY_FILES = re.compile(r"(^|/)\.env[^/]*$|\.(pem|key)$")
 # The package's backend, unpacked on its own under a stand-in loader (its logger and a settings
 # folder in the scratch folder), writes a value and reads it back.
@@ -106,6 +115,7 @@ def build_problem(root: Path) -> str:
         "dist/packages.json is missing": not (dist / "packages.json").is_file(),
         "dist/ is a development build": any(dist.rglob("*.map")),
         "dist/ is a QA build": holds_qa(dist),
+        f"{PROGRAM} is missing": not (root / PROGRAM).is_file(),
     }
     return next((problem for problem, found in problems.items() if found), "")
 
@@ -117,7 +127,8 @@ def files_in(folder: Path, under: Path) -> list[tuple[str, Path]]:
 
 def entries(root: Path) -> list[tuple[str, Path]]:
     """The tree's files the plugin needs, by their path in the plugin's folder."""
-    out = [(name, root / name) for name in [*ROOT_FILES, ICON]]
+    out = [(name, root / name) for name in [*ROOT_FILES, ICON, PROGRAM]]
+    out.append((PROGRAM_NOTICES, root / "native" / "THIRD_PARTY_NOTICES.md"))
     return out + files_in(root / "dist", root) + files_in(root / "backend", root)
 
 
@@ -128,7 +139,7 @@ def write_zip(root: Path, target: Path, notices: str) -> None:
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for name, data in sorted([*files, (NOTICES, notices.encode())]):
             info = zipfile.ZipInfo(f"{top}/{name}")
-            info.external_attr = (0o755 if name == "main.py" else 0o644) << 16
+            info.external_attr = (0o755 if name in EXECUTABLE else 0o644) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(info, data)
 
@@ -171,8 +182,9 @@ def links_in(zf: zipfile.ZipFile) -> list[str]:
 
 
 def main_problems(zf: zipfile.ZipFile) -> list[str]:
-    main = next((i for i in zf.infolist() if i.filename.endswith("/main.py")), None)
-    return [] if main is None or mode(main) & 0o111 else ["main.py is not executable"]
+    found = {i.filename.split("/", 1)[-1]: i for i in zf.infolist()}
+    shut = [n for n in EXECUTABLE if n in found and not mode(found[n]) & 0o111]
+    return [f"{n} is not executable" for n in shut]
 
 
 def plugin_problems(files: dict[str, bytes]) -> list[str]:
@@ -191,7 +203,9 @@ def file_problems(files: dict[str, bytes]) -> list[str]:
     errors = [f"missing {name}" for name in REQUIRED if name not in files]
     if any(n.endswith(".map") for n in files):
         errors.append("the package carries sourcemaps (development build)")
-    binaries = [n for n, data in files.items() if data.startswith(BINARIES)]
+    binaries = [n for n, data in files.items() if data.startswith(BINARIES) and n != PROGRAM]
+    if PROGRAM in files and not files[PROGRAM].startswith(b"\x7fELF"):
+        errors.append(f"{PROGRAM} is not a Linux program")
     return errors + [f"{n} is an executable binary" for n in binaries]
 
 
@@ -218,7 +232,8 @@ def license_problems(files: dict[str, bytes]) -> list[str]:
 
 def leak_problems(files: dict[str, bytes]) -> list[str]:
     """Each file that holds a credential's shape or personal data, or that is a key file."""
-    leaking = [n for n, data in files.items() if LEAKS.search(data)]
+    shapes = {NOTICES: NOTICE_LEAKS, PROGRAM_NOTICES: NOTICE_LEAKS}
+    leaking = [n for n, data in files.items() if shapes.get(n, LEAKS).search(data)]
     errors = [f"{n} holds what looks like a secret or personal data" for n in leaking]
     return errors + [f"{n} is a file that carries keys" for n in files if KEY_FILES.search(n)]
 
@@ -330,7 +345,8 @@ def report(errors: list[str], done: str) -> int:
 def make(root: Path) -> int:
     problem = build_problem(root)
     if problem:
-        print(f"[package] {problem}: run `pnpm run build` first", file=sys.stderr)
+        build = "`pnpm run build` and `pnpm run build:backend linux-x86_64`"
+        print(f"[package] {problem}: run {build} first", file=sys.stderr)
         return 2
     target = zip_path(root)
     packages = composition.packages_of(root, composition.bundled(root))

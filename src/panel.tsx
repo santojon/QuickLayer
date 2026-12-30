@@ -125,6 +125,7 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
         files={ctx.files}
         playFiles={ctx.playFiles}
         groups={groups}
+        settings={ctx.settings}
       />
     </div>
   );

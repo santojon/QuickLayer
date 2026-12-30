@@ -33,13 +33,71 @@ jobs:
         with:
           python-version: "3.11"
 
-      - run: python -m pip install ruff==0.15.16
-      # The libraries package.json takes by `link:`, cloned and built beside the repository.
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      # The Linux program links against an older glibc than the runner's, through zig.
+      - name: Install zig and cargo-zigbuild
+        run: |
+          python -m pip install ziglang==0.17.1 cargo-zigbuild==0.24.0 ruff==0.15.16
+
+      # The libraries package.json takes by `link:`, cloned and built beside the repository, and
+      # the repositories the backend's crates come from.
       - run: node scripts/ci/siblings.mjs
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+      - name: Backend
+        working-directory: native
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+
+      - name: Backend licenses, advisories and notices
+        working-directory: native
+        run: |
+          cargo install cargo-deny --locked --version 0.20.2
+          cargo deny check advisories licenses bans sources
+          cargo install cargo-about --locked --version 0.9.3 --features cli
+          cargo about generate --config about.toml -o THIRD_PARTY_NOTICES.md about.hbs
+          git diff --exit-code THIRD_PARTY_NOTICES.md
+
       - run: pnpm run build
+      - run: pnpm run build:backend linux-x86_64
       - run: pnpm run package
+
+  # The macOS program needs Apple's linker and frameworks; its runner is costly, so it runs once
+  # the repository is public.
+  macos-backend:
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Checkout the backend's crates (sources only)
+        run: node -e 'import("./scripts/ci/siblings.mjs").then((s) => s.prepareCrates("."))'
+
+      - name: Test the backend
+        working-directory: native
+        run: cargo test --locked
+
+      - name: Build the universal program
+        run: node scripts/backend.mjs macos-universal
 
   # The merge commit of a release pull request gets its tag here, once its check passed on it;
   # the tag starts release.yml. The organization's GitHub App makes it, as a tag made with the

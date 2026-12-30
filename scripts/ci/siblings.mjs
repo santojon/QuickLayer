@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Clones and builds, beside the repository, every library package.json takes by `link:../<repo>`,
-// and the ones those take in turn, from their `next` branch: the line these links are for. A
-// folder already there, a clone or a link to one, is used as it is, and its own links are
-// followed too.
+// and the ones those take in turn, from their `next` branch, the line these links are for, or the
+// one SIBLINGS_BRANCH names. A folder already there, a clone or a link to one, is used as it is,
+// and its own links are followed too. The repositories native/Cargo.toml takes crates from by
+// `path` are cloned too, unbuilt: Cargo needs only their sources.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const BRANCH = "next";
+const BRANCH = process.env.SIBLINGS_BRANCH || "next";
 const OWNERS = { steam: "open-gaming-tools", "game-criteria": "open-gaming-tools" };
 
 const call = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
@@ -49,4 +50,21 @@ export function prepare(dir, actions = { clone, build }, seen = new Set()) {
   for (const repo of linkedRepos(manifestOf(dir))) visit(repo, dir, actions, seen);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) prepare(ROOT);
+export function crateRepos(manifest) {
+  const found = [...manifest.matchAll(/path = "\.\.\/\.\.\/([\w.-]+)\//g)];
+  return [...new Set(found.map((match) => match[1]))];
+}
+
+export function prepareCrates(dir, actions = { clone }) {
+  const manifest = path.join(dir, "native", "Cargo.toml");
+  if (!existsSync(manifest)) return;
+  for (const repo of crateRepos(readFileSync(manifest, "utf8"))) {
+    const target = path.resolve(dir, "..", repo);
+    if (!existsSync(target)) actions.clone(repo, target);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  prepare(ROOT);
+  prepareCrates(ROOT);
+}

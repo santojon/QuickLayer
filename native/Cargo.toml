@@ -1,0 +1,41 @@
+[package]
+name = "quicklayer-plugin-backend"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The plugin's backend: the core's, with the update check and download"
+license = "MIT"
+repository = "https://github.com/santojon/QuickLayer"
+publish = false
+
+[lib]
+name = "quicklayer_plugin_backend"
+path = "src/lib.rs"
+
+[[bin]]
+name = "quicklayer-backend"
+path = "src/main.rs"
+
+[dependencies]
+quicklayer-backend = { path = "../../quicklayer-core/native" }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+shps-backend = { version = "0.1.0", path = "../../plugin-sdk/backend-sdk/rust" }
+tempfile = "3"
+# Blocking HTTPS over rustls with the bundled Mozilla roots; no proxies read from the environment.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+cognitive_complexity = "deny"
+uninlined_format_args = "warn"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

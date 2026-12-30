@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { linkedRepos, prepare } from "../scripts/ci/siblings.mjs";
+import { crateRepos, linkedRepos, prepare, prepareCrates } from "../scripts/ci/siblings.mjs";
 
 let root = "";
 
@@ -59,5 +59,28 @@ describe("linked libraries", () => {
     const fake = fakeActions({ data: [] });
     prepare(path.join(root, "edition"), fake);
     expect(fake.done).toEqual(["clone data", "build data"]);
+  });
+
+  it("names the sibling repositories the crates come from by path", () => {
+    const manifest = [
+      'core = { path = "../../quicklayer-core/native" }',
+      'sdk = { version = "0.1.0", path = "../../plugin-sdk/backend-sdk/rust" }',
+      'own = { path = "../shared" }',
+      'more = { path = "../../plugin-sdk/other" }',
+    ].join("\n");
+    expect(crateRepos(manifest)).toEqual(["quicklayer-core", "plugin-sdk"]);
+  });
+
+  it("clones the crates' repositories that are missing and builds none", () => {
+    root = mkdtempSync(path.join(tmpdir(), "siblings-"));
+    repo("edition");
+    repo("quicklayer-core");
+    mkdirSync(path.join(root, "edition", "native"));
+    const crates =
+      'a = { path = "../../quicklayer-core/native" }\nb = { path = "../../plugin-sdk/x" }';
+    writeFileSync(path.join(root, "edition", "native", "Cargo.toml"), crates);
+    const fake = fakeActions({});
+    prepareCrates(path.join(root, "edition"), fake);
+    expect(fake.done).toEqual(["clone plugin-sdk"]);
   });
 });

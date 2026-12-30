@@ -84,10 +84,19 @@ jobs:
             exit 1
           fi
 
-      - run: python -m pip install ruff==0.15.16
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
+        with:
+          toolchain: stable
+
+      - run: python -m pip install ziglang==0.17.1 cargo-zigbuild==0.24.0 ruff==0.15.16
+      # The repositories the backend's crates come from, on the line a release is made from.
+      - run: node scripts/ci/siblings.mjs
+        env:
+          SIBLINGS_BRANCH: main
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
       - run: pnpm run build
+      - run: pnpm run build:backend linux-x86_64
       - run: pnpm run package
 
       # One package, picked before anything is attested; the files beside it say what it is made of.

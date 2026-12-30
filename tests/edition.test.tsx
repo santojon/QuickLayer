@@ -1,6 +1,8 @@
 import * as React from "react";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import { HistoryStore, type KeyValue } from "@shelveslabs/quicklayer-core";
+import { SCENARIOS, seedHistory } from "@shelveslabs/quicklayer-core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LoaderPlugin, startEdition } from "../src/edition";
 import { counted, libraryAccess } from "../src/library-access";
@@ -196,6 +198,37 @@ describe("the edition under the loader", () => {
     await act(async () => root.unmount());
   });
 
+  it("counts only a game's time with input when its page says so", async () => {
+    const client = standIn();
+    const kv: KeyValue = {
+      get: async (key) => client.values.get(`history/${key}`),
+      set: async (key, value) => void client.values.set(`history/${key}`, value),
+      remove: async (key) => void client.values.delete(`history/${key}`),
+    };
+    const store = await HistoryStore.open(kv);
+    await seedHistory(store, SCENARIOS["week-of-play"], Date.now());
+    await store.flush();
+    start(client.loader);
+    await settled();
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(page()));
+    const tab = [...box.querySelectorAll<HTMLElement>(".sh-pill-tab")].find(
+      (b) => b.textContent === "Week",
+    );
+    await act(async () => tab?.click());
+    const game = [...box.querySelectorAll<HTMLElement>(".sh-bar-list__item")].find((line) =>
+      line.textContent?.includes("Starfall Tactics"),
+    );
+    await act(async () => game?.click());
+    expect(box.textContent).toContain("Count only the time with input");
+    await act(async () => box.querySelector<HTMLElement>("[role=switch]")?.click());
+    await settled();
+    expect(JSON.stringify([...client.values])).toContain('"idleLeftOut":"910001"');
+    await act(async () => root.unmount());
+  });
+
   it("opens the import from the panel's history, on the statistics page", async () => {
     const client = standIn();
     const plugin = start(client.loader);
@@ -203,7 +236,9 @@ describe("the edition under the loader", () => {
     const box = document.createElement("div");
     const root = createRoot(box);
     await act(async () => root.render(plugin.content));
-    const button = box.querySelector<HTMLElement>('[aria-label="Import history"]');
+    const button = box.querySelector<HTMLElement>(
+      '[aria-label="Import history from QuickLayer or another program"]',
+    );
     expect(button).not.toBeNull();
     await act(async () => button?.click());
     const page = client.routes.get(STATS_PATH) as () => ReactElement;

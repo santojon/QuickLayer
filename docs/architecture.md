@@ -24,7 +24,9 @@ This repository is the plugin that runs the core under Decky Loader. It holds:
   pieces, and the plugin's own texts;
 - the **link to Deck Shelves**, which offers it the core's habit fields and
   play history over a period;
-- the **backend**, a small Python module that keeps the plugin's files.
+- the **backend**, the core's compiled one with this plugin's update check,
+  started by a small Python module that keeps the same methods in Python for
+  where the program is missing.
 
 ```mermaid
 flowchart TB
@@ -40,14 +42,16 @@ flowchart TB
     subgraph plugin["QuickLayer"]
         entry["Entry and bindings<br/>(this repository)"]
         core["QuickLayer core<br/>sessions, history, statistics, views"]
-        backend["Backend<br/>main.py, backend/"]
+        bridge["main.py"]
+        backend["Backend<br/>bin/, or backend/ in Python"]
     end
 
     frontend -->|"loads"| entry
     entry -->|"reads"| apps
     entry -->|"ports"| core
     entry -->|"calls"| python
-    python --> backend
+    python --> bridge
+    bridge -->|"one JSON line a call"| backend
 ```
 
 ## Ports
@@ -81,14 +85,17 @@ every account, capture not available.
 ## Directory structure
 
 ```
-main.py                 the backend's entry: the methods the frontend calls
+main.py                 the backend's entry: the methods the frontend calls, handed to the program
 backend/
+├── quicklayer_bridge.py the compiled backend, started once and asked over its input
 ├── quicklayer_files.py the plugin's files, the export and import, the account's id
 ├── quicklayer_play_chosen.py a play history file the user picked
 ├── quicklayer_play_files.py the play history other programs keep on the device, found and copied
 ├── quicklayer_play_tables.py the tables asked for, read from such a copy
 ├── quicklayer_reading.py one reading at a time: its time limit, its stop, why it is refused
 └── quicklayer_updates.py the newest release above the installed version
+native/                 the compiled backend: the core's crate and the update check and download
+scripts/backend.mjs     builds it into bin/<platform>/quicklayer-backend
 src/
 ├── index.tsx           the entry the loader calls on each load
 ├── edition.tsx         one load: dispose the copy before, bind the ports, start the engine, teardown
@@ -214,8 +221,15 @@ offers its own.
 
 ## The backend
 
-`main.py` is the module the loader starts. Its methods take one object of
-named arguments and run their file work off the loader's event loop:
+`main.py` is the module the loader starts. It starts the compiled backend,
+`bin/linux-x86_64/quicklayer-backend`, once, with the folders the loader gives
+the plugin, and hands each call to it as one JSON line on its input; the
+program is the core's backend with the update check and download of this
+plugin. Where the program is missing, does not start or stops, the same methods
+run in Python, from `backend/`, with the same answers. On unload the program's
+input is closed and it is given 5 seconds to end before it is killed. The
+methods take one object of named arguments and run their file work off the
+loader's event loop:
 
 | Method | What it does |
 |---|---|
@@ -248,8 +262,9 @@ and none starts once it is gone, so the panel never says nothing was saved
 while a file is still arriving. The file arrives under a temporary name and
 is moved to the free name only once it is checked; a download that fails
 leaves neither the temporary file nor the name it claimed behind. The
-certificate is always verified, against the system's bundle as well as
-Python's own. Neither runs what it fetches.
+certificate is always verified: by the program against the Mozilla roots it
+carries, in Python against the system's bundle as well as Python's own. Neither
+runs what it fetches.
 
 The plugin's folder is the settings folder the loader gives it. Every write
 goes to a temporary file beside the target and is moved into place, so a

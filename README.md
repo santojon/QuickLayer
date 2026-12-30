@@ -70,9 +70,11 @@ of the Shelves Labs site says what each screen does.
 - **Recorded on their own**: a session starts and ends with the game, read
   from the Steam client. A game that was already running when the plugin
   loaded is picked up too.
-- **Sleep, idle and restarts told apart**: a game left open overnight does not
-  count the night, a long sleep splits the session, and idle time past ten
-  minutes without input is kept apart from play. After a client restart or
+- **Sleep, idle and restarts told apart**: a night the device sleeps through
+  is not counted, a long sleep splits the session, and all the time the game
+  is open with the device awake counts, however long. The statistics show how
+  much of it had no input, and a game's page can leave that time out of the
+  game's next sessions. After a client restart or
   crash, a game still running goes on in the same session; one that is gone
   ends where it was last seen.
 - **Short launches left out**: sessions shorter than five minutes (one to 30,
@@ -172,8 +174,9 @@ session and today's time, only while a game runs, and Quick Settings the
   only time QuickLayer recorded counts, for every account on the device,
   imported history included.
 - Deck Shelves can also ask for your play over any period: sessions, time
-  played, days played, the longest streak, the hours you play, the devices and
-  the most played games, for the signed-in account or the whole device. A
+  played, days played, the longest streak, the hours you play, the devices, the
+  most played games, the longest and the average session and the time by month,
+  for the signed-in account or the whole device. A
   period QuickLayer covers only in part says so, and one before it started is
   unknown.
 - It works whichever of the two plugins loads first, and it comes back on its

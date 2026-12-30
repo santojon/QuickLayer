@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:backend": "node scripts/backend.mjs",
     "typecheck": "tsc6 --noEmit",
     "lint": "biome lint && node scripts/py.mjs -m ruff check",
     "format": "biome format --write",

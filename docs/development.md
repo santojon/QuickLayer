@@ -4,6 +4,10 @@
 
 - Node.js 26+ and pnpm 12+
 - Python 3.11+ with `ruff` (`python3 -m pip install ruff`)
+- Rust (stable) for the compiled backend in `native/`, with
+  [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild) and zig for
+  the Linux program on another system; Xcode's command line tools for the
+  macOS one
 - For testing on hardware: a Steam Deck (or another device running Steam in
   Gaming Mode) with [Decky Loader](https://decky.xyz)
 
@@ -19,7 +23,7 @@ python3 -m venv .venv
 ## Getting started
 
 ```bash
-node scripts/ci/siblings.mjs  # the libraries package.json links, beside this folder
+node scripts/ci/siblings.mjs  # the libraries package.json links and the crates' repositories, beside this folder
 pnpm install
 pnpm check
 ```
@@ -33,7 +37,8 @@ pnpm check
 | `pnpm lint` | Biome over the frontend, Ruff over the backend, the scripts and the Python tests |
 | `pnpm format` | Biome's formatting, written in place (`pnpm format:check` only checks) |
 | `pnpm test` | Vitest for the frontend, then unittest for the backend and the package |
-| `pnpm package` | Packs the last `pnpm build` into `quicklayer-v<version>.zip` (see below) |
+| `pnpm build:backend [platform]` | The compiled backend for `linux-x86_64` (against glibc 2.31) or `macos-universal`, both by default, into `bin/<platform>/`; no local path is left in it |
+| `pnpm package` | Packs the last `pnpm build` and the Linux program into `quicklayer-v<version>.zip` (see below) |
 | `pnpm check` | `format:check`, `typecheck`, `lint` and `test`, in that order: what CI runs |
 
 ### The package
@@ -41,9 +46,11 @@ pnpm check
 `pnpm package` refuses a missing or development build. It writes:
 
 - `quicklayer-v<version>.zip`, holding one `quicklayer/` folder: `main.py`,
-  `backend/`, `dist/index.js`, `plugin.json`, `package.json`, the panel's
-  icon, the README, the license, `NOTICE.md` and `THIRD_PARTY_NOTICES`, the license and
-  notices of every package the bundle carries;
+  `backend/`, `bin/linux-x86_64/quicklayer-backend` with
+  `bin/THIRD_PARTY_NOTICES.md`, the licenses of the crates in it,
+  `dist/index.js`, `plugin.json`, `package.json`, the panel's icon, the README,
+  the license, `NOTICE.md` and `THIRD_PARTY_NOTICES`, the license and notices of
+  every package the bundle carries;
 - `quicklayer-v<version>.manifest.json`, every file of the zip with its origin
   and SHA-256;
 - `quicklayer-v<version>.cdx.json`, the bundled packages as a CycloneDX bill of
@@ -62,6 +69,11 @@ without rebuilding it, against the manifest beside it when there is one.
 - Biome formats and lints the TypeScript; every function stays at a cognitive
   complexity of 5 or less, with no explicit `any` and no import cycle.
 - Ruff checks the Python with the same limit (`C901`, at most 5).
+- `native/` builds and tests with Cargo against its `Cargo.lock`
+  (`cargo test --locked`, `cargo clippy --all-targets --locked`), with
+  Clippy's `cognitive_complexity` at 5; `cargo deny check` covers its licenses
+  and advisories, and `THIRD_PARTY_NOTICES.md` there is written by
+  `cargo about` and checked in CI.
 - Only `src/index.tsx` names the client's global object; the
   rest of `src/` is handed it, and Biome refuses `window` and `globalThis`
   there.
