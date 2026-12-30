@@ -9,3 +9,5 @@ quicklayer-v*
 .DS_Store
 .env
 .env.*
+/native/target/
+/bin/

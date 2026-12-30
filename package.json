@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:backend": "node scripts/backend.mjs",
     "typecheck": "tsc6 --noEmit",
     "lint": "biome lint && node scripts/py.mjs -m ruff check",
     "format": "biome format --write",
@@ -22,10 +23,10 @@
   "license": "MIT",
   "dependencies": {
     "@deck-shelves/api": "5.0.0",
-    "@open-gaming-tools/steam": "0.5.0",
+    "@open-gaming-tools/steam": "link:../steam",
     "@shelveslabs/data": "0.1.1",
-    "@shelveslabs/quicklayer-core": "0.2.5",
-    "@shelveslabs/ui": "1.0.0"
+    "@shelveslabs/quicklayer-core": "link:../quicklayer-core",
+    "@shelveslabs/ui": "link:../ui"
   },
   "devDependencies": {
     "@biomejs/biome": "~2.6.7",

@@ -10,6 +10,7 @@ import {
 } from "@shelveslabs/quicklayer-core";
 import type { ShSettingsPort } from "@shelveslabs/ui";
 import { type Scenario, SCENARIOS, seedHistory } from "@shelveslabs/quicklayer-core/testing";
+import { OWN_TAB_SWITCH } from "./own-tab";
 
 type EngineOptions = Parameters<typeof createEngine>[0];
 
@@ -29,6 +30,13 @@ export const QA_SESSIONS: string = __QL_QA__;
  *  area of the client's tabs on and accepted. */
 export const QA_NATIVE: boolean = __QL_QA_NATIVE__;
 
+/** A development build made with QL_QA_OWN_TAB keeps the settings in memory, with QuickLayer's own
+ *  tab on. */
+export const QA_OWN_TAB: boolean = __QL_QA_OWN_TAB__;
+
+/** Whether a development build keeps the settings in memory. */
+export const QA_SETTINGS: boolean = QA_NATIVE || QA_OWN_TAB;
+
 const NATIVE_ON = {
   nativeIntegrations: true,
   nativePerformance: true,
@@ -40,6 +48,12 @@ const NATIVE_ON = {
 export function qaNative(settings: Pick<ShSettingsPort, "set">): void {
   console.warn("QuickLayer", "QA settings in memory: the client's tabs on");
   for (const [id, value] of Object.entries(NATIVE_ON)) settings.set(id, value);
+}
+
+/** Turns QuickLayer's own tab on, in the settings this build keeps in memory. */
+export function qaOwnTab(settings: Pick<ShSettingsPort, "set">): void {
+  console.warn("QuickLayer", "QA settings in memory: the own tab on");
+  settings.set(OWN_TAB_SWITCH, true);
 }
 
 /** The language a development build made with QL_QA_LOCALE draws in, whatever the client's. */

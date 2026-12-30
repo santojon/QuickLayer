@@ -2,7 +2,7 @@ import { memoryKeyValue } from "@shelveslabs/quicklayer-core";
 import { describe, expect, it, vi } from "vitest";
 import { EDITION_EN_US } from "../src/i18n/en-us";
 import { EDITION_PT_BR } from "../src/i18n/pt-br";
-import { settingsOver } from "../src/settings";
+import { keptSettings, settingsOver } from "../src/settings";
 import { foundIn, updatesOver } from "../src/updates";
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
@@ -47,17 +47,38 @@ describe("the update check", () => {
     expect(blind.open).toBeUndefined();
   });
 
-  it("asks only once it follows the switches, and on the beta channel when chosen", async () => {
+  it("asks only once it follows the switches, and again when the channel changes", async () => {
     const s = standIn({ version: "1.2.0" });
     expect(s.call).not.toHaveBeenCalled();
     const stop = s.updates.follow();
     await settle();
-    expect(s.call).toHaveBeenCalledWith("latest_release", { beta: false });
+    expect(s.call.mock.calls).toEqual([["latest_release"]]);
     expect(s.updates.state.get().found?.version).toBe("1.2.0");
     s.settings.port.set("betaChannel", true);
     await settle();
-    expect(s.call).toHaveBeenLastCalledWith("latest_release", { beta: true });
+    expect(s.call.mock.calls).toEqual([["latest_release"], ["latest_release"]]);
     stop();
+  });
+
+  it("asks about a changed channel once the backend has saved it", async () => {
+    const file = memoryKeyValue();
+    const slow = {
+      ...file,
+      set: (key: string, value: unknown) => settle().then(() => file.set(key, value)),
+    };
+    const settings = keptSettings(slow, vi.fn());
+    // The backend answers on the channel its file holds.
+    const call = vi.fn(async () => {
+      const saved = (await file.get("values")) as { betaChannel?: boolean } | undefined;
+      return { version: saved?.betaChannel ? "1.3.0-beta.1" : "1.2.0" };
+    });
+    const updates = updatesOver(call, settings.saved, memoryKeyValue(), vi.fn());
+    updates.follow();
+    await settle();
+    settings.port.set("betaChannel", true);
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(updates.state.get().found?.version).toBe("1.3.0-beta.1");
   });
 
   it("asks nothing with the check off, and forgets what it found", async () => {
@@ -95,7 +116,7 @@ describe("the update check", () => {
     s.updates.refresh();
     await settle();
     expect(s.call).toHaveBeenCalledTimes(2);
-    expect(s.call).toHaveBeenLastCalledWith("latest_release", { beta: false });
+    expect(s.call).toHaveBeenLastCalledWith("latest_release");
     expect(s.updates.state.get().found?.version).toBe("0.2.0");
   });
 

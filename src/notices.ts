@@ -4,7 +4,9 @@
 import { followNotices, type Notice, noticeRules } from "@shelveslabs/quicklayer-core";
 import { NoticeImage, noticeImage, noticeText } from "@shelveslabs/quicklayer-core/presentation";
 import { createElement } from "react";
+import { version } from "../package.json";
 import { type EditionContext, NAME } from "./context";
+import { answerBesideCount } from "./library-access";
 import type { Loader } from "./loader";
 import type { Settings } from "./settings";
 
@@ -44,4 +46,20 @@ export function toastUpdates(
       logo: createElement(NoticeImage, { kind: "update" }),
     });
   });
+}
+
+/** In a build that counts the library's reads, `__QUICKLAYER_QA__.notice()` shows the update
+ *  notice, naming this version, and answers whether a toaster was lent. */
+export function noticeOnDemand(
+  scope: object,
+  { i18n }: Pick<EditionContext, "i18n">,
+  toast: Loader["toast"],
+): void {
+  answerBesideCount(scope, "notice", () =>
+    toast({
+      title: NAME,
+      body: i18n.t("notice.update", { version }),
+      logo: createElement(NoticeImage, { kind: "update" }),
+    }),
+  );
 }

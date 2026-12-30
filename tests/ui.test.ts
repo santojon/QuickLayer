@@ -1,6 +1,7 @@
 import type { ClientUi, ClientUiMap } from "@open-gaming-tools/steam";
 import { focusElement } from "@shelveslabs/ui";
 import { describe, expect, it, vi } from "vitest";
+import { counted, libraryAccess } from "../src/library-access";
 import { editionUi } from "../src/ui";
 
 const clientTarget = () => null;
@@ -34,6 +35,13 @@ const lentControls = {
   "page.ControlGroup": library.PanelSection,
 };
 
+const drawnControls = [
+  "controls.ActionButton",
+  "controls.ToggleRow",
+  "controls.SliderRow",
+  "controls.TextInput",
+];
+
 const memberAt = (port: object, path: string) => {
   const [family, name] = path.split(".");
   return (port as Record<string, Record<string, unknown> | undefined>)[family]?.[name];
@@ -46,6 +54,7 @@ function mountedWith(map: Partial<ClientUiMap>) {
     read: vi.fn(async () => mounted.report()),
     report: () => ({
       build: null,
+      buildFrom: "none" as const,
       unnamedBuild: true,
       reactVersion: null,
       clientsReact: true,
@@ -102,11 +111,39 @@ describe("the pieces the UI library draws with", () => {
     expect(typeof ui.port.dialogs?.open).toBe("function");
   });
 
-  it("lends the library's rows, buttons, fields, picker row and section", () => {
+  it("lends the library's rows, picker row and section", () => {
     const { port } = editionUi(mountedWith({}).mounted, library, vi.fn());
     for (const [path, member] of Object.entries(lentControls)) {
-      expect(memberAt(port, path)).toBe(member);
+      expect(memberAt(port, path)).toBe(drawnControls.includes(path) ? undefined : member);
     }
+  });
+
+  it.each([
+    ["none of them mounted", {}],
+    ["a toggle mounted", { controls: { ToggleRow: () => null } }],
+  ])("never reads a button, toggle, slider or text field off the library, with %s", (_, map) => {
+    const access = libraryAccess("count");
+    const { mounted, change } = mountedWith(map);
+    const { port, own, plain } = editionUi(mounted, counted(library, access), vi.fn());
+    change(map);
+    for (const path of drawnControls) {
+      expect(memberAt(own, path)).toBeUndefined();
+      expect(memberAt(plain, path)).toBeUndefined();
+      expect(memberAt(port, path)).toBe(memberAt(map, path));
+    }
+    expect(access.report().capabilities.controls).toBeUndefined();
+    expect(port.controls?.LabeledRow).toBe(library.Field);
+  });
+
+  it("starts where the library refuses its controls and its navigation", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const refusing = counted(library, libraryAccess("deny:navigation,controls"));
+    const { mounted, change } = mountedWith({});
+    const { port } = editionUi(mounted, refusing, vi.fn());
+    const toggle = () => null;
+    change({ controls: { ToggleRow: toggle } });
+    expect(port.controls?.ToggleRow).toBe(toggle);
+    expect(port.controls?.ActionButton).toBeUndefined();
   });
 
   it("lends nothing the library does not have", () => {
@@ -118,12 +155,12 @@ describe("the pieces the UI library draws with", () => {
     expect(port.dialogs?.open).toBeUndefined();
   });
 
-  it("draws the client's mounted toggle row before the library's", () => {
+  it("draws the client's mounted toggle row, and no other from the library", () => {
     const clientToggle = () => null;
     const { mounted } = mountedWith({ controls: { ToggleRow: clientToggle } });
     const { port } = editionUi(mounted, library, vi.fn());
     expect(port.controls?.ToggleRow).toBe(clientToggle);
-    expect(port.controls?.SliderRow).toBe(library.SliderField);
+    expect(port.controls?.SliderRow).toBeUndefined();
   });
 
   it("keeps the focus, the menu and the dialogs on its own port, and none of the rows", () => {
@@ -143,9 +180,9 @@ describe("the pieces the UI library draws with", () => {
   it("puts a lent row that threw aside and keeps the others", () => {
     const warn = vi.fn();
     const { port } = editionUi(mountedWith({}).mounted, library, warn);
-    port.reportFailure?.("controls.ToggleRow", "it threw");
-    expect(port.controls?.ToggleRow).toBeUndefined();
-    expect(port.controls?.ActionButton).toBe(library.DialogButton);
+    port.reportFailure?.("controls.LabeledRow", "it threw");
+    expect(port.controls?.LabeledRow).toBeUndefined();
+    expect(port.page?.ControlGroup).toBe(library.PanelSection);
     expect(warn).toHaveBeenCalledOnce();
   });
 
@@ -209,6 +246,22 @@ describe("the pieces the UI library draws with", () => {
     const { focus } = editionUi(mounted, library, vi.fn()).port;
     expect(focus?.FocusTarget).toBe(libraryTarget);
     expect(focus?.buttonCodes).toEqual({ OK: 1 });
+  });
+
+  it("moves the focus to a card only when the way in lets it, and never by the touch port", () => {
+    const { mounted } = mountedWith({});
+    const moveTo = vi.fn(() => true);
+    let open = false;
+    const ui = editionUi(mounted, library, vi.fn(), { moveTo, mayMove: () => open });
+    const card = document.createElement("div");
+    expect(ui.cards.focus?.moveTo?.(card)).toBe(true);
+    expect(ui.touch.focus?.moveTo?.(card)).toBe(true);
+    expect(moveTo).not.toHaveBeenCalled();
+    open = true;
+    expect(ui.cards.focus?.moveTo?.(card)).toBe(true);
+    expect(moveTo).toHaveBeenCalledTimes(1);
+    expect(ui.cards.focus?.FocusTarget).toBe(libraryTarget);
+    expect(ui.touch.focus?.FocusTarget).toBeUndefined();
   });
 
   it("leaves the confirmation to the library's own dialog", () => {

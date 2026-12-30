@@ -42,5 +42,7 @@ screens), `@shelveslabs/ui` (the components they are drawn with), `@open-gaming-
 fields to Deck Shelves), all MIT. `THIRD_PARTY_NOTICES`, beside this file in the package,
 names each of them with its version and license and holds its license text and its own notices,
 among them the icon drawings the UI library credits. React is the one the Steam client already
-runs: the plugin reads it at run time and bundles none of it. The Python backend uses only the
-standard library. Build and test tooling (Vite, TypeScript, Biome, Vitest, Ruff) never ships.
+runs: the plugin reads it at run time and bundles none of it. The compiled backend, the core's
+with the update check, is built from Rust crates; `bin/THIRD_PARTY_NOTICES.md` in the package
+names each with its version and holds its license text. The Python backend that stands in for it
+uses only the standard library. Build and test tooling (Vite, TypeScript, Biome, Vitest, Ruff) never ships.

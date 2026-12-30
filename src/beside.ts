@@ -44,11 +44,23 @@ function stackBox(edge: number, bottom: number): Box {
   return { left: 0, top, width, height: Math.max(0, bottom - AREA.gap - top) };
 }
 
+const betweenBars = (width: number, bottom: number): Box => ({
+  left: 0,
+  top: AREA.header,
+  width: Math.max(0, width),
+  height: Math.max(0, bottom - AREA.header),
+});
+
 // The list and the grid center themselves in the whole area.
-function wholeBox(edge: number, bottom: number): Box {
-  const width = Math.max(0, edge - AREA.gap);
-  return { left: 0, top: AREA.header, width, height: Math.max(0, bottom - AREA.header) };
-}
+const wholeBox = (edge: number, bottom: number) => betweenBars(edge - AREA.gap, bottom);
+
+const BOXES: Readonly<Record<CardMode, (edge: number, bottom: number) => Box>> = {
+  stack: stackBox,
+  list: wholeBox,
+  grid: wholeBox,
+  // The panel joins the menu.
+  panel: betweenBars,
+};
 
 /** Where the cards go in a main window of `view`'s size; none while the menu is closed or wide. */
 export function boxBeside(
@@ -59,7 +71,7 @@ export function boxBeside(
   if (!measure?.shown || measure.narrow === null) return undefined;
   const edge = view.width - measure.narrow;
   const bottom = view.height - AREA.footer;
-  return mode === "stack" ? stackBox(edge, bottom) : wholeBox(edge, bottom);
+  return BOXES[mode](edge, bottom);
 }
 
 export interface Root {
@@ -77,6 +89,11 @@ export interface BesideDeps {
   readonly cards: () => ReactElement;
   /** The client's main window, whose focus and showing ask for the places again. */
   readonly mainView: () => Window | undefined;
+  /** Where a development build puts the cards instead, and when that changes. */
+  readonly trial?: {
+    readonly state: Pick<Store<object>, "subscribe">;
+    area(at: Box, mode: CardMode): Box;
+  };
   readonly warn: (what: string, error?: unknown) => void;
   /** Says why the cards were shown or taken away. */
   readonly tell: (what: string) => void;
@@ -237,7 +254,7 @@ export function cardsBeside(deps: BesideDeps): () => void {
   function wantedAt(box: Element, quick: QuickAccessBox): Wanted | undefined {
     const mode = deps.display.state.get().options.mode;
     const at = boxBeside(quick.measure(), sizeOf(box), mode);
-    return at && { page: box.ownerDocument, at };
+    return at && { page: box.ownerDocument, at: deps.trial?.area(at, mode) ?? at };
   }
 
   function missing() {
@@ -307,6 +324,7 @@ export function cardsBeside(deps: BesideDeps): () => void {
     deps.lease.subscribe(draw),
     deps.places.subscribe(draw),
   ];
+  if (deps.trial) stops.push(deps.trial.state.subscribe(draw));
   return () => {
     stopped = true;
     for (const stop of stops) stop();

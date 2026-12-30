@@ -189,7 +189,8 @@ describe("the sections in the client's tabs", () => {
 
   it("draws the library's own switch in Quick Settings, where the panel draws the client's", () => {
     const c = client(() => true);
-    const ui = editionUi(nothingMounted, { ToggleField }, vi.fn());
+    const map = { reportFailure: () => {}, controls: { ToggleRow: ToggleField } };
+    const ui = editionUi({ ...nothingMounted, map } as unknown as ClientUi, {}, vi.fn());
     const { tabs, settings } = quickLayerTabs(tabSectionsPort(c.sections, TABS, sectionFrame(ui)));
     for (const id of ["nativeIntegrations", "nativeQuickSettings"]) settings.port.set(id, true);
     settings.port.set("nativeConsent", "quick-settings");

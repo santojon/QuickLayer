@@ -34,5 +34,6 @@ any other source.
 
 Deck Shelves can ask for your play over any period, for the signed-in account
 or the whole device: sessions, time played, days played, the longest streak,
-sessions by hour, the devices and the ten most played games. A period the
+sessions by hour, the devices, the ten most played games, the longest and the
+average session and the time played in each month. A period the
 history covers only in part says so, and one before it started is unknown.

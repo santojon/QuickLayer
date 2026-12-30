@@ -5,10 +5,14 @@ import {
   DEFAULT_DISPLAY,
   type DisplayOptions,
 } from "@shelveslabs/quicklayer-core/presentation";
+import { bindClientReact, createHostRoot } from "@shelveslabs/ui/host-react";
+import * as React from "react";
 import { act } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boxBeside, cardsBeside, MARK, type MakeRoot } from "../src/beside";
+import { cardsWay } from "../src/cards-way";
+import { type BesideDeps, boxBeside, cardsBeside, MARK, type MakeRoot } from "../src/beside";
 
 const VIEW = { width: 854, height: 534 };
 const CLOSED: QuickAccessMeasure = { shown: false, wide: false, narrow: null, window: VIEW };
@@ -29,6 +33,10 @@ describe("where the cards go", () => {
     const whole = { left: 0, top: 40, width: 490, height: 452 };
     expect(boxBeside(NARROW, VIEW, "list")).toEqual(whole);
     expect(boxBeside(NARROW, VIEW, "grid")).toEqual(whole);
+  });
+
+  it("gives the panel the same height and joins it to the menu", () => {
+    expect(boxBeside(NARROW, VIEW, "panel")).toEqual({ left: 0, top: 40, width: 506, height: 452 });
   });
 
   it("keeps the stack inside a short window", () => {
@@ -118,7 +126,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function started(s: ReturnType<typeof standIn>, make: MakeRoot = rootIn) {
+async function started(
+  s: ReturnType<typeof standIn>,
+  make: MakeRoot = rootIn,
+  trial?: BesideDeps["trial"],
+) {
   const warn = vi.fn();
   const tell = vi.fn();
   const stop = cardsBeside({
@@ -128,6 +140,7 @@ async function started(s: ReturnType<typeof standIn>, make: MakeRoot = rootIn) {
     lease: s.lease,
     cards: () => <p>cards</p>,
     mainView: () => window,
+    trial,
     warn,
     tell,
   });
@@ -139,7 +152,41 @@ async function started(s: ReturnType<typeof standIn>, make: MakeRoot = rootIn) {
 const choose = (s: ReturnType<typeof standIn>, options: Partial<DisplayOptions>) =>
   act(() => s.display.updateDeclared({ ...DEFAULT_DISPLAY, ...options }));
 
+describe("the cards the panel draws beside the menu", () => {
+  it("are back when the menu widens for another column and narrows, with the panel there", async () => {
+    bindClientReact({ react: () => React, dom: () => ({ createPortal, createRoot }) });
+    const s = standIn();
+    act(() => s.display.updateDeclared({ ...DEFAULT_DISPLAY, mode: "panel" }));
+    const way = cardsWay((host) => createHostRoot(host), s.display, {
+      ui: {},
+      pressOf: () => undefined,
+      moveTo: () => {},
+    });
+    const panel = createRoot(document.body.appendChild(document.createElement("div")));
+    act(() => panel.render(<way.FromPanel />));
+    stops.push(() => panel.unmount());
+    await started(s, way.rootIn);
+    const seen: (string | null | undefined)[] = [];
+    for (const width of [NARROW, WIDE, NARROW, CLOSED, NARROW]) {
+      await s.open(width);
+      seen.push(layer()?.textContent);
+    }
+    expect(seen).toEqual(["cards", undefined, "cards", undefined, "cards"]);
+    expect(way.state.get().layer?.textContent).toBe("cards");
+  });
+});
+
 describe("the cards beside the Quick Access menu", () => {
+  it("moves them at once when a development build changes their area", async () => {
+    const s = standIn();
+    const state = createStore({ top: 40 });
+    await started(s, rootIn, { state, area: (at) => ({ ...at, top: state.get().top }) });
+    await s.open(NARROW);
+    expect(layer()?.style.top).toBe("40px");
+    act(() => state.set({ top: 0 }));
+    expect(layer()?.style.top).toBe("0px");
+  });
+
   it("shows them left of the open menu and takes them away when it closes", async () => {
     const s = standIn();
     await started(s);

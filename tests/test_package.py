@@ -48,6 +48,9 @@ def plant_tree(root: Path) -> None:
         plant(root, name, f"{name}\n")
     plant(root, "pnpm-lock.yaml", LOCKFILE)
     plant(root, "dist/index.js", "export default 1;\n")
+    (root / "bin/linux-x86_64").mkdir(parents=True)
+    (root / package.PROGRAM).write_bytes(b"\x7fELF program")
+    plant(root, "native/THIRD_PARTY_NOTICES.md", "# Third-party notices\n")
     plant(root, "backend/__pycache__/quicklayer_files.pyc", "cache")
     plant_package(root, "@acme/drawn", "2.0.0", "Icons: drawn after a set of icons.\n")
     plant_package(root, "@acme/read", "0.1.0")
@@ -93,6 +96,27 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(any("__pycache__" in n for n in names))
         self.assertEqual(main.external_attr >> 16, 0o755)
         self.assertEqual(package.start_problems(self.zip), [])
+
+    def test_packs_the_compiled_backend_with_its_notices(self):
+        self.make()
+        with zipfile.ZipFile(self.zip) as zf:
+            program = zf.getinfo(f"quicklayer/{package.PROGRAM}")
+            notices = zf.read(f"quicklayer/{package.PROGRAM_NOTICES}").decode()
+        self.assertEqual(program.external_attr >> 16, 0o755)
+        self.assertEqual(notices, "# Third-party notices\n")
+
+    def test_refuses_to_pack_without_the_compiled_backend(self):
+        (self.root / package.PROGRAM).unlink()
+        self.assertEqual(self.make(), 2)
+        self.assertEqual(package.build_problem(self.root), f"{package.PROGRAM} is missing")
+
+    def test_refuses_any_other_binary_and_a_program_for_another_system(self):
+        self.make()
+        self.repack("dist/index.js", b"\x7fELF elsewhere")
+        self.repack(package.PROGRAM, b"\xcf\xfa\xed\xfe")
+        _, problems = package.package_problems(self.zip)
+        self.assertIn("dist/index.js is an executable binary", problems)
+        self.assertIn(f"{package.PROGRAM} is not a Linux program", problems)
 
     def test_gives_the_same_bytes_for_the_same_tree(self):
         self.make()
@@ -173,7 +197,13 @@ class PackageTest(unittest.TestCase):
         self.assertIn("@acme/hidden 1.0.0 is bundled but not in the manifest", problems)
 
     def test_refuses_to_pack_a_qa_build(self):
-        for mark in ["QA sessions in memory", "QA settings in memory", "QA language"]:
+        marks = [
+            "QA sessions in memory",
+            "QA settings in memory",
+            "QA language",
+            "QA library access",
+        ]
+        for mark in marks:
             (self.root / "dist" / "index.js").write_text(f'warn("{mark}");\n')
             self.assertEqual(package.build_problem(self.root), "dist/ is a QA build", mark)
 
@@ -208,6 +238,16 @@ class PackageTest(unittest.TestCase):
             ],
         )
         self.assertEqual(package.leak_problems({"main.py": b"/home/deck/.config"}), [])
+
+    def test_takes_an_author_address_only_in_a_licence_text(self):
+        address = b"Copyright 2020 A. Author <author@gmail.com>"
+        files = {package.PROGRAM_NOTICES: address, "README.md": address}
+        self.assertEqual(
+            package.leak_problems(files),
+            ["README.md holds what looks like a secret or personal data"],
+        )
+        home = {package.PROGRAM_NOTICES: b"built in /Users/someone/src"}
+        self.assertEqual(len(package.leak_problems(home)), 1)
 
     def test_refuses_more_than_one_folder_and_unsafe_paths(self):
         names = ["quicklayer/main.py", "other/x", "quicklayer/../x"]

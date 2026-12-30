@@ -1,6 +1,6 @@
 import { memoryKeyValue } from "@shelveslabs/quicklayer-core";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_SETTINGS, refusal, settingsOver } from "../src/settings";
+import { DEFAULT_SETTINGS, keptSettings, refusal, settingsOver } from "../src/settings";
 
 describe("the declared settings", () => {
   it("refuses a value its field cannot take", () => {
@@ -48,5 +48,38 @@ describe("the declared settings", () => {
     await Promise.resolve();
     expect(heard).toHaveBeenCalledOnce();
     expect(kv.dump().values).toMatchObject({ minSessionMinutes: 12 });
+  });
+
+  it("tells a change as saved only once the store has written it", async () => {
+    const kv = memoryKeyValue();
+    let write = (): void => undefined;
+    const held = {
+      ...kv,
+      set: (key: string, value: unknown) =>
+        new Promise<void>((done) => {
+          write = () => void kv.set(key, value).then(done);
+        }),
+    };
+    const settings = keptSettings(held, vi.fn());
+    const saved = vi.fn();
+    settings.saved.subscribe(saved);
+    settings.port.set("betaChannel", true);
+    expect(settings.saved.get().betaChannel).toBe(true);
+    expect(saved).not.toHaveBeenCalled();
+    write();
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(saved.mock.calls[0]?.[0]).toEqual({ ...DEFAULT_SETTINGS, betaChannel: true });
+    expect(kv.dump().values).toEqual({ ...DEFAULT_SETTINGS, betaChannel: true });
+  });
+
+  it("tells nothing as saved when the write fails", async () => {
+    const onError = vi.fn();
+    const kv = { ...memoryKeyValue(), set: () => Promise.reject(new Error("full")) };
+    const settings = keptSettings(kv, onError);
+    const saved = vi.fn();
+    settings.saved.subscribe(saved);
+    settings.port.set("betaChannel", true);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+    expect(saved).not.toHaveBeenCalled();
   });
 });

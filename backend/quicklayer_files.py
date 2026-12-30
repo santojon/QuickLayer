@@ -22,6 +22,9 @@ FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}\.(json|slvault)$")
 # all of them keep themselves far below it.
 MAX_READ = 16 * 1024 * 1024
 OPENED = (".json", ".slvault")
+# Files that hold a key of the user's or of this install's, never read as an import whoever asks:
+# another plugin's cloud credential, kept beside its play history, and the account id's secret.
+NEVER_READ = ("r2.json", "secret")
 # The most entries a folder's listing gives the picker.
 MAX_ENTRIES = 500
 
@@ -142,6 +145,11 @@ def inside(home: str, path: str) -> Path:
     return resolved
 
 
+def names_secret(*paths: str | Path) -> bool:
+    """Whether one of the paths, in a folder or in an archive, names a file never read."""
+    return any(Path(path).name.lower() in NEVER_READ for path in paths)
+
+
 def save_text(home: str, folder: str, name: str, text: str) -> str:
     """Saves the export in the folder picked under a name no file there holds, the one asked for
     or <stem>-2 and on, never over another file; answers the name used."""
@@ -161,8 +169,10 @@ def save_text(home: str, folder: str, name: str, text: str) -> str:
 
 def open_text(home: str, path: str) -> str:
     """A history or backup file's text: a regular file inside the home folder with one of their
-    endings, no larger than MAX_READ."""
+    endings, no larger than MAX_READ, and none of those never read."""
     target = inside(home, path)
+    if names_secret(path, target):
+        raise PermissionError("a file never read")
     if target.suffix.lower() not in OPENED:
         raise ValueError("not a history or backup file")
     return read_bounded(target)

@@ -77,3 +77,117 @@ jobs:
             } else {
               core.setFailed('Merge settings differ: ' + drifted.join(', ') + '. Set them under Settings, General, Pull Requests.');
             }
+
+      # The protections are set by hand: this reads them and fails when one is not as wanted, and
+      # changes nothing. The organization's GitHub App reads what the repository's token cannot.
+      # These steps run after a difference above too, so one run says everything that differs.
+      - name: Repository name
+        id: repo
+        if: ${{ !cancelled() }}
+        run: echo "name=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Token of the organization's GitHub App
+        id: app
+        if: ${{ !cancelled() }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.ORG_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_BOT_PRIVATE_KEY }}
+          repositories: ${{ steps.repo.outputs.name }}
+          permission-administration: read
+
+      - name: Check the protections
+        id: protections
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const read = async (path) =>
+              (await github.request(`GET /repos/{owner}/{repo}${path}`, { owner, repo })).data;
+            // What is wrong with the repository's own ruleset of that name, or nothing.
+            const ruleset = async (name, target, ref, types) => {
+              const all = await github.paginate('GET /repos/{owner}/{repo}/rulesets', {
+                owner,
+                repo,
+                includes_parents: false,
+                per_page: 100,
+              });
+              const own = all.filter((r) => r.source_type === 'Repository');
+              const listed = own.find((r) => r.name === name && r.target === target);
+              if (!listed) return `there is no ${target} ruleset named "${name}"`;
+              const data = await read(`/rulesets/${listed.id}`);
+              const rules = new Set(data.rules.map((rule) => rule.type));
+              return [
+                data.enforcement !== 'active' && 'it is not active',
+                !data.conditions?.ref_name?.include?.includes(ref) && `it does not cover ${ref}`,
+                ...types.filter((type) => !rules.has(type)).map((type) => `it has no ${type} rule`),
+              ].filter(Boolean).join(', ');
+            };
+            const MAIN = ['deletion', 'non_fast_forward', 'pull_request', 'required_status_checks'];
+            // No `v*` tag is deleted, moved or forced.
+            const TAGS = ['deletion', 'update', 'non_fast_forward'];
+            // Each entry reads one protection and says what is wrong with it, or nothing.
+            const protections = [
+              ['the main ruleset', () => ruleset('main', 'branch', '~DEFAULT_BRANCH', MAIN)],
+              ['the tags ruleset', () => ruleset('tags', 'tag', 'refs/tags/v*', TAGS)],
+              [
+                'immutable releases',
+                async () => ((await read('/immutable-releases')).enabled === true ? '' : 'they are off'),
+              ],
+              [
+                'secret scanning with push protection',
+                async () => {
+                  const analysis = (await read('')).security_and_analysis;
+                  if (!analysis) return 'the token cannot read it';
+                  const parts = [analysis.secret_scanning, analysis.secret_scanning_push_protection];
+                  return parts.every((part) => part?.status === 'enabled') ? '' : 'it is off';
+                },
+              ],
+              [
+                'vulnerability alerts',
+                async () => {
+                  try {
+                    await read('/vulnerability-alerts');
+                    return '';
+                  } catch (e) {
+                    if (e.status === 404) return 'they are off';
+                    throw e;
+                  }
+                },
+              ],
+              [
+                'private vulnerability reporting',
+                async () => ((await read('/private-vulnerability-reporting')).enabled === true ? '' : 'it is off'),
+              ],
+              [
+                'pull request approval by Actions',
+                async () => {
+                  const actions = await read('/actions/permissions/workflow');
+                  return actions.can_approve_pull_request_reviews === false ? '' : 'it is on';
+                },
+              ],
+            ];
+            // A protection that cannot be read counts as wrong.
+            const wrongWith = async (problem) => {
+              try {
+                return await problem();
+              } catch (e) {
+                return `could not be read (${e.message})`;
+              }
+            };
+            const report = (name, wrong) => {
+              if (wrong) core.warning(`${name}: ${wrong}.`);
+              else core.info(`${name}: as wanted.`);
+            };
+            const differ = [];
+            for (const [name, problem] of protections) {
+              const wrong = await wrongWith(problem);
+              report(name, wrong);
+              if (wrong) differ.push(name);
+            }
+            core.setOutput('differ', differ.join(', '));
+            if (differ.length > 0) {
+              core.setFailed(`Not as it should be: ${differ.join(', ')}. The warnings above say why.`);
+            }

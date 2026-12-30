@@ -16,7 +16,8 @@ for 90 days or more, **Last 90 days**. **Range** picks any span with its
 Each period shows its play time, sessions and games, and the battery its
 sessions used on this device. **Now playing** names the game running. When some
 time is estimated, or two games ran at once and count once, the period says so.
-**By game** lists the games, most played first.
+**By game** lists the games, most played first. **Games** narrows the page to
+one of your collections.
 
 ## A game
 

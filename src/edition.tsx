@@ -10,6 +10,7 @@ import {
   createClientPlaces,
   createClientReact,
   createClientUi,
+  createCollectionStore,
   createMainWindow,
   createOnScreenKeyboard,
   createQuickAccessSections,
@@ -25,7 +26,7 @@ import {
   createI18n,
   createStore,
   engineSettings,
-  type Engine,
+  HISTORY_IMPORTERS,
   type KeyValue,
   type LeaseState,
   leasedSource,
@@ -45,6 +46,7 @@ import {
   createCardsReload,
   createDisplay,
   DEFAULT_SETTINGS,
+  type Display,
   displayOptions,
   nativeTabSections,
   PanelTitle,
@@ -64,7 +66,8 @@ import { cardActions } from "./actions";
 import { accountSource } from "./account";
 import { artSource, clientPlaytime, gameNames } from "./art";
 import { cardsBeside } from "./beside";
-import { batterySource } from "./battery";
+import { powerSource } from "./battery";
+import { type CardsWay, cardsWay, pressOf } from "./cards-way";
 import { lifecycleSource } from "./capture";
 import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
 import { disposeEarlier, forget, keep } from "./copies";
@@ -75,23 +78,29 @@ import type { Call, Loader } from "./loader";
 import { localeSource } from "./locale";
 import { ownTabOver } from "./own-tab";
 import { Cards, ListIcon, Panel, Statistics, StripIcon } from "./panel";
+import { gameGroups } from "./collections";
 import { type CardRoots, cardRoots } from "./portals";
+import { playImport } from "./play-import";
 import { addressOpener, menuCloser, pageOpener, statsRoute } from "./pages";
+import { followTrial, panelTrial, unwritten } from "./qa-panel";
 import {
   QA_NATIVE,
+  QA_OWN_TAB,
   QA_SESSIONS,
+  QA_SETTINGS,
   qaLocale,
   qaNative,
+  qaOwnTab,
   type SampleAccount,
   sampleHistory,
 } from "./qa";
-import { panelSettings, type Settings, settingsOver } from "./settings";
-import { toastNotices, toastUpdates } from "./notices";
+import { type KeptSettings, keptSettings, panelSettings, type Settings } from "./settings";
+import { noticeOnDemand, toastNotices, toastUpdates } from "./notices";
 import { memberOf } from "./shape";
 import { backendKeyValue, limited } from "./storage";
 import { type SectionFrame, tabSectionsPort } from "./tab-sections";
 import { updateToasts } from "./update-toasts";
-import { type Updates, updatesOver } from "./updates";
+import { updatesOver } from "./updates";
 import { type EditionUi, editionUi } from "./ui";
 
 /** What the loader takes from the plugin's entry. */
@@ -120,6 +129,10 @@ const tell = (what: string) => console.debug(NAME, what);
 const folderOf = (call: Call, folder: string): KeyValue =>
   __QL_QA__ ? memoryKeyValue() : backendKeyValue(call, folder);
 
+// The settings and the panel's own notes, which a build comparing the panel's looks only reads.
+const notesOf = (call: Call, folder: string): KeyValue =>
+  __QL_QA_PANEL__ ? unwritten(folderOf(call, folder)) : folderOf(call, folder);
+
 const historyOf = (call: Call, account: SampleAccount) =>
   __QL_QA__
     ? sampleHistory(QA_SESSIONS, account)
@@ -145,7 +158,7 @@ function engineOver(scope: Window, call: Call, settings: Settings, lifecycle: Ap
     ...historyOf(call, account),
     source,
     account: account.source,
-    battery: batterySource(scope),
+    power: powerSource(scope),
     clock: systemClock,
     scheduler: systemScheduler,
     settings: engineSettings(settings.port.get()),
@@ -162,10 +175,11 @@ function engineOver(scope: Window, call: Call, settings: Settings, lifecycle: Ap
 function contextOf(
   loader: Loader,
   scope: Window,
-  settings: Settings,
+  settings: KeptSettings,
   ui: EditionUi,
   images: ArtStore,
   client: Client,
+  cards: { readonly display: Display; readonly way: CardsWay },
 ) {
   const apps = createAppStore({ global: scope });
   const call = limited(loader.call);
@@ -173,8 +187,9 @@ function contextOf(
   const { shared, lease } = engineOver(scope, call, settings, lifecycle);
   const engine = shared.engine;
   const i18n = createI18n({ source: qaLocale(localeSource(scope)), catalogs: CATALOGS });
-  const device = folderOf(call, "panel");
-  const navigation = memberOf(loader.library, "Navigation");
+  const device = notesOf(call, "panel");
+  // The loader's navigation is read only for a move the client's window leaves unanswered.
+  const navigation = () => memberOf(loader.library, "Navigation");
   const route = statsRoute(loader.routerHook, main, navigation, warn);
   const ctx: EditionContext = {
     engine,
@@ -182,7 +197,7 @@ function contextOf(
     settings: panelSettings(settings, (id, reason) =>
       warn(`the setting ${id} was refused`, reason),
     ),
-    display: createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) }),
+    display: cards.display,
     art: createArt({
       source: artSource(createAppArt({ global: scope })),
       images,
@@ -194,12 +209,16 @@ function contextOf(
     ui: ui.port,
     readUi: ui.read,
     files: __QL_QA__ ? undefined : historyFiles(call, (key) => i18n.t(key)),
+    playFiles: __QL_QA__ ? undefined : playImport(HISTORY_IMPORTERS, call),
     route,
     clientPlaytime: clientPlaytime(apps),
     names: gameNames(apps),
+    groups: gameGroups(createCollectionStore({ global: scope })),
     nativeAreas: NATIVE_AREAS,
     sections: panelSections(device, (error) => warn("the panel's sections", error)),
     cardsFocus: createCardsFocus(),
+    cardsWay: cards.way,
+    cardsUi: { fromPanel: ui.cards, apart: ui.touch },
     actions: cardActions({
       engine,
       settings: settings.port,
@@ -207,21 +226,22 @@ function contextOf(
       launch: (appId) => lifecycle.launch(appId),
       openPage: pageOpener(main, navigation, warn),
       closeSideMenus: menuCloser(main, navigation, warn),
-      openStats: (game) => route?.open(game),
-      onLeave: () => undefined,
+      openStats: (game) => route?.open({ game }),
+      onLeave: cards.way.leave,
       warn,
     }),
-    updates: __QL_QA__
-      ? undefined
-      : updatesOver(
-          call,
-          settings.port,
-          device,
-          (error) => warn("the update check", error),
-          addressOpener(scope, warn),
-          Date.now,
-          updateToasts(loader.toast, (key, values) => i18n.t(key, values)),
-        ),
+    updates:
+      __QL_QA__ || __QL_QA_PANEL__
+        ? undefined
+        : updatesOver(
+            call,
+            settings.saved,
+            device,
+            (error) => warn("the update check", error),
+            addressOpener(scope, warn),
+            Date.now,
+            updateToasts(loader.toast, (key, values) => i18n.t(key, values)),
+          ),
   };
   return ctx;
 }
@@ -316,14 +336,15 @@ function tabsOf(
   };
 }
 
-function cardsOf(ctx: EditionContext, main: MainWindow, places: ClientPlaces, roots: CardRoots) {
+function cardsOf(ctx: EditionContext, main: MainWindow, places: ClientPlaces) {
   return cardsBeside({
     places,
-    rootIn: roots.rootIn,
+    rootIn: ctx.cardsWay.rootIn,
     display: ctx.display,
     lease: ctx.lease,
     cards: () => <Cards ctx={ctx} onError={(error) => warn("the cards failed to draw", error)} />,
     mainView: () => main.view(),
+    trial: ctx.trial,
     warn,
     tell,
   });
@@ -331,10 +352,15 @@ function cardsOf(ctx: EditionContext, main: MainWindow, places: ClientPlaces, ro
 
 // The notices once on among the native integrations stay on, and the update check starts from the
 // user's own switches.
-async function start(engine: Engine, settings: Settings, updates?: Updates): Promise<() => void> {
+async function start(
+  { engine, updates, trial }: EditionContext,
+  settings: Settings,
+): Promise<() => void> {
   await settings.load();
   carryNotices(settings.port);
+  if (__QL_QA_PANEL__ && trial) followTrial(trial, settings.port);
   if (QA_NATIVE) qaNative(settings.port);
+  if (QA_OWN_TAB) qaOwnTab(settings.port);
   engine.updateSettings(engineSettings(settings.port.get()));
   const stop = updates?.follow() ?? (() => undefined);
   await engine.start();
@@ -344,8 +370,8 @@ async function start(engine: Engine, settings: Settings, updates?: Updates): Pro
 /** Starts the plugin; `scope` is the client's global object and `react` the client's React. */
 export function startEdition(loader: Loader, scope: Window, react: unknown): LoaderPlugin {
   disposeEarlier(scope, warn);
-  const kept = QA_NATIVE ? memoryKeyValue() : folderOf(limited(loader.call), "settings");
-  const settings = settingsOver(kept, (error) => warn("the settings", error));
+  const kept = QA_SETTINGS ? memoryKeyValue() : notesOf(limited(loader.call), "settings");
+  const settings = keptSettings(kept, (error) => warn("the settings", error));
   const client: Client = {
     main: createMainWindow({ global: scope }),
     lifecycle: createAppLifecycle({ global: scope }),
@@ -353,6 +379,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
   const keyboard = createOnScreenKeyboard({ global: scope });
   const ui = editionUi(createClientUi({ react, pluginRoot: isShRoot }), loader.library, warn, {
     moveTo: (element) => client.main.focusOn(element).ok,
+    mayMove: (element) => way.mayMove(element),
     keyboard: { open: (field, input) => keyboard.open(field, input) },
     // One look for every root, the main window's.
     look: createClientLook({ global: scope }),
@@ -362,7 +389,13 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
   const clientReact = createClientReact({ global: scope });
   const roots = cardRoots(loader.routerHook, () => bindClientReact(clientReact), warn);
   const places = createClientPlaces({ pluginRoot: isShRoot });
-  const plain = contextOf(loader, scope, settings, ui, images, client);
+  const display = createDisplay({ declared: displayOptions(DEFAULT_SETTINGS) });
+  const way = cardsWay(roots.rootIn, display, {
+    ui: ui.cards,
+    pressOf: (button) => pressOf(ui.cards, button),
+    moveTo: (element) => void ui.cards.focus?.moveTo?.(element),
+  });
+  const plain = contextOf(loader, scope, settings, ui, images, client, { display, way });
   const sections = tabsOf(plain, places, roots, react, sectionFrame(ui));
   const ownTab = ownTabOver({
     tab: createQuickAccessTab({ places, ...OWN_TAB }),
@@ -380,7 +413,9 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     }),
     tell,
   });
-  const ctx: EditionContext = { ...plain, tabs: sections.tabs, ownTab };
+  const trial = __QL_QA_PANEL__ ? panelTrial(__QL_QA_PANEL__) : undefined;
+  const ctx: EditionContext = { ...plain, tabs: sections.tabs, ownTab, trial };
+  if (__QL_QA_LIBRARY_ACCESS__) noticeOnDemand(scope, ctx, loader.toast);
   let updating: () => void = () => undefined;
   const stops = [
     ui.stop,
@@ -389,7 +424,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     registerWhileHeld(ctx.engine, ctx.lease, (error) => warn("Deck Shelves", error)),
     toastNotices(ctx, loader.toast, settings, warn),
     toastUpdates(ctx, loader.toast),
-    cardsOf(ctx, client.main, places, roots),
+    cardsOf(ctx, client.main, places),
     sections.stop,
     ownTab.follow(),
     roots.stop,
@@ -400,7 +435,7 @@ export function startEdition(loader: Loader, scope: Window, react: unknown): Loa
     () => ctx.display.dispose(),
     () => ctx.i18n.dispose(),
   ];
-  start(ctx.engine, settings, ctx.updates)
+  start(ctx, settings)
     .then((stop) => {
       if (disposed) stop();
       else updating = stop;

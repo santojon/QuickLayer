@@ -5,15 +5,18 @@ import {
   OverlayCardRoot,
   PanelContent,
   PanelIcon,
+  type PanelLook,
   StatsPage,
   useStore,
   useTranslator,
 } from "@shelveslabs/quicklayer-core/presentation";
-import { ShProvider } from "@shelveslabs/ui";
+import { ShNavRow, ShProvider } from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { version } from "../package.json";
+import { canEnter } from "./cards-way";
 import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
+import { PanelTrialSection, TrialLook } from "./qa-panel";
 
 // The loader's route draws the page straight in the client's window, which has no scroller for it:
 // this one scrolls the page alone and lets its end clear the client's footer.
@@ -26,6 +29,9 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
   useEffect(() => ctx.updates?.refresh(), [ctx]);
   return (
     <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
+      <ctx.cardsWay.FromPanel />
+      <CardsRow ctx={ctx} />
+      {__QL_QA_PANEL__ && ctx.trial && <PanelTrialSection trial={ctx.trial} />}
       <PanelContent
         engine={ctx.engine}
         lease={ctx.lease}
@@ -40,6 +46,9 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
         nativeAreas={ctx.nativeAreas}
         tabs={ctx.tabs}
         openStats={statsOpener(ctx)}
+        openChanges={statsOpener(ctx, "changes")}
+        openShortSessions={statsOpener(ctx, "short-sessions")}
+        openImport={ctx.files && statsOpener(ctx, "import")}
         updates={ctx.updates}
         ownTab={ctx.ownTab}
         name={NAME}
@@ -51,8 +60,53 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
   );
 }
 
+// Whether the client has, by now, what the controller needs to go in and come back.
+function useWayIn({ fromPanel }: EditionContext["cardsUi"]): boolean {
+  const none = () => () => {};
+  return useSyncExternalStore(fromPanel.subscribe ?? none, () => canEnter(fromPanel));
+}
+
+// Whether there is a card to go to in the panel layout, the only one with a way in.
+function useCardsToEnter(ctx: EditionContext): boolean {
+  const wayIn = useWayIn(ctx.cardsUi);
+  const { paused } = useStore(ctx.engine.state);
+  const { cards } = useStore(ctx.cardsWay.state);
+  const { mode } = useStore(ctx.display.state).options;
+  const offered = wayIn && mode === "panel" && cards !== null && !paused;
+  return offered && ctx.engine.rankNow().cards.length > 0;
+}
+
+/** Takes the focus to the cards beside the menu, which give it back here. */
+export function CardsRow({ ctx }: { readonly ctx: EditionContext }) {
+  const t = useTranslator(ctx.i18n);
+  const row = useRef<HTMLDivElement>(null);
+  const shown = useCardsToEnter(ctx);
+  const { cardsFocus, cardsWay } = ctx;
+  useEffect(() => {
+    if (!shown) return undefined;
+    cardsWay.back(() => {
+      const stop = row.current?.querySelector<HTMLElement>(".sh-focusable");
+      // The row is still its own window's active element: focused again as it is, nothing hears it.
+      stop?.blur();
+      stop?.focus();
+    });
+    return () => cardsWay.back(null);
+  }, [cardsWay, shown]);
+  if (!shown) return null;
+  return (
+    <div ref={row}>
+      <ShNavRow
+        label={t("panel.cards.go")}
+        description={t("panel.cards.go-detail")}
+        onActivate={() => void cardsWay.enter(cardsFocus.focusCards)}
+      />
+    </div>
+  );
+}
+
 export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
-  const [game] = useState(() => ctx.route?.takeGame());
+  const [start] = useState(() => ctx.route?.take());
+  const [groups] = useState(() => ctx.groups?.());
   useEffect(() => ctx.readUi(), [ctx]);
   return (
     <div style={ROOM}>
@@ -66,11 +120,28 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
         clientPlaytime={ctx.clientPlaytime}
         names={ctx.names}
         art={ctx.art}
-        game={game}
+        game={start?.game}
+        screen={start?.screen}
+        files={ctx.files}
+        playFiles={ctx.playFiles}
+        groups={groups}
+        settings={ctx.settings}
       />
     </div>
   );
 }
+
+// In the panel layout the cards draw with a port of their own, so a touch never moves the client's
+// focus; in the others, as every root.
+function useCardsUi(ctx: EditionContext) {
+  const { mode } = useStore(ctx.display.state).options;
+  const { panel } = useStore(ctx.cardsWay.state);
+  if (mode !== "panel") return ctx.ui;
+  return panel ? ctx.cardsUi.fromPanel : ctx.cardsUi.apart;
+}
+
+// The panel has its own background and a header over the cards.
+const PANEL_LOOK: PanelLook = { filled: true };
 
 export function Cards({
   ctx,
@@ -79,7 +150,8 @@ export function Cards({
   readonly ctx: EditionContext;
   readonly onError: (error: unknown) => void;
 }) {
-  return (
+  const ui = useCardsUi(ctx);
+  const draw = (panel: PanelLook) => (
     <OverlayCardRoot
       onError={onError}
       engine={ctx.engine}
@@ -91,9 +163,12 @@ export function Cards({
       reload={ctx.reload}
       actions={ctx.actions}
       focus={ctx.cardsFocus}
-      ui={ctx.ui}
+      ui={ui}
+      panel={panel}
     />
   );
+  if (__QL_QA_PANEL__ && ctx.trial) return <TrialLook trial={ctx.trial}>{draw}</TrialLook>;
+  return draw(PANEL_LOOK);
 }
 
 /** Three bars and a rail, as in assets/tab-icon.svg. */

@@ -9,12 +9,14 @@ full backup and the restore points bring it back.
 While capture is on, QuickLayer records what the Steam client reports about
 games: starts and stops, sleep and wake, and whether you are active or idle.
 Those raw events are turned into **sessions**: one game, from its start to its
-end, with its name, the time you were active, the account that was signed in and, on a
-device with a battery, the battery level at the start and the end.
+end, with its name, the time it was open with the device awake and how much of
+it had no input, the account that was signed in and, on a
+device with a battery, the battery level at the start and the end, and how
+long it ran on the battery and on external power.
 
 A session also carries marks for what the client did not report clearly: a
-start or an end that was not seen, a sleep without its wake, a session cut at
-12 hours, a clock change in the middle. The statistics page shows those marks,
+start or an end that was not seen, a sleep without its wake, a clock change in
+the middle. The statistics page shows those marks,
 and a period that holds any of them says its time is estimated.
 
 Nothing else is recorded: no screenshots, no input, no network data, nothing
@@ -140,7 +142,10 @@ The same history always exports the same text.
   is your time and `observedSeconds` what was recorded. A daily total that
   holds a correction says `mixed`.
 - `marks` lists what the client did not report clearly: `start-uncertain`,
-  `end-uncertain`, `sleep-uncertain`, `capped`, `clock-adjusted`.
+  `end-uncertain`, `sleep-uncertain`, `capped`, `clock-adjusted`. `capped`
+  comes only from older files and from imports of other programs.
+- `noInputSeconds`, when there is any, is the part of `observedSeconds` that
+  had no input.
 - A session still running is left out; it goes in the next export.
 - The client's own playtime and the settings never go into the file.
 
@@ -155,6 +160,12 @@ id, a day by its daily total. Importing the same file again adds nothing, and
 a session imported on one device keeps its id when it is exported again from
 there, so passing a file between devices never counts play twice. Entries
 older than two years are left out.
+
+**Import history** opens the import on the statistics page, which also finds
+the play history other programs keep on the device, or reads a file picked
+from one of them, and shows what it would add before anything is stored. It
+reads a copy and never writes in the other program's folder. The games linked
+to its entries are kept for each program, ready for its next import.
 
 ## Full backup and restore points
 

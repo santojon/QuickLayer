@@ -515,6 +515,15 @@ class HomeFilesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             files.open_text(self.root, str(Path(self.root, "notes.txt")))
 
+    def test_opens_no_file_that_holds_a_key_nor_a_link_to_it(self):
+        secret = Path(self.root, files.NEVER_READ[0])
+        secret.write_text("{}")
+        linked = Path(self.root, "history.json")
+        linked.symlink_to(secret)
+        for path in [secret, linked]:
+            with self.assertRaises(PermissionError, msg=path.name):
+                files.open_text(self.root, str(path))
+
     def test_opens_no_pipe_or_folder_under_a_history_name(self):
         os.mkfifo(Path(self.root, "pipe.json"))
         Path(self.root, "folder.json").mkdir()
@@ -567,6 +576,25 @@ class PluginTest(unittest.TestCase):
             run(self.plugin.download_release({"version": "0.3.0"}))
         given = [(call.args[2], call.args[3]) for call in download.call_args_list]
         self.assertEqual(given, [("0.3.0", False), ("0.3.0-beta.1", True), ("0.3.0", False)])
+
+    def test_checks_on_the_channel_the_settings_saved_whatever_the_caller_says(self):
+        run = asyncio.run
+        import main
+
+        saved = Path(self.folder.name, "settings", "values.json")
+        with unittest.mock.patch.object(main.updates, "latest", return_value=None) as latest:
+            run(self.plugin.latest_release({"beta": True}))
+            run(self.plugin.write_value(name="settings/values", value={"betaChannel": True}))
+            run(self.plugin.latest_release())
+            run(self.plugin.latest_release({"beta": False}))
+            run(self.plugin.write_value(name="settings/values", value={"betaChannel": "yes"}))
+            run(self.plugin.latest_release(beta=True))
+            saved.write_text("{")
+            run(self.plugin.latest_release({"beta": True}))
+            saved.unlink()
+            run(self.plugin.latest_release({"beta": True}))
+        channels = [call.args[1] for call in latest.call_args_list]
+        self.assertEqual(channels, [False, True, True, False, False, False])
 
     def test_starts_the_picker_at_home_for_a_folder_not_there(self):
         missing = "~/no-such-folder-here"

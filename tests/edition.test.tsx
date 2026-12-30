@@ -1,10 +1,14 @@
 import * as React from "react";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import { HistoryStore, type KeyValue } from "@shelveslabs/quicklayer-core";
+import { SCENARIOS, seedHistory } from "@shelveslabs/quicklayer-core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LoaderPlugin, startEdition } from "../src/edition";
+import { counted, libraryAccess } from "../src/library-access";
 import type { Loader } from "../src/loader";
 import { STATS_PATH } from "../src/pages";
+import { methodOf } from "../src/shape";
 
 const USER = "76561198000000001";
 
@@ -128,6 +132,21 @@ describe("the edition under the loader", () => {
     await act(async () => root.unmount());
   });
 
+  it("leads to the cards only in the panel layout, with a card to go to", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("__QL_QA_PANEL__", "clean");
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    // Nothing played yet, and no menu open: no card beside it.
+    expect(box.textContent).not.toContain("Go to the cards");
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
   it("marks its icon in the loader's list while a newer version is out", async () => {
     const client = standIn({ latest_release: () => ({ version: "9.0.0" }) });
     const plugin = start(client.loader);
@@ -179,12 +198,123 @@ describe("the edition under the loader", () => {
     await act(async () => root.unmount());
   });
 
+  it("counts only a game's time with input when its page says so", async () => {
+    const client = standIn();
+    const kv: KeyValue = {
+      get: async (key) => client.values.get(`history/${key}`),
+      set: async (key, value) => void client.values.set(`history/${key}`, value),
+      remove: async (key) => void client.values.delete(`history/${key}`),
+    };
+    const store = await HistoryStore.open(kv);
+    await seedHistory(store, SCENARIOS["week-of-play"], Date.now());
+    await store.flush();
+    start(client.loader);
+    await settled();
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(page()));
+    const tab = [...box.querySelectorAll<HTMLElement>(".sh-pill-tab")].find(
+      (b) => b.textContent === "Week",
+    );
+    await act(async () => tab?.click());
+    const game = [...box.querySelectorAll<HTMLElement>(".sh-bar-list__item")].find((line) =>
+      line.textContent?.includes("Starfall Tactics"),
+    );
+    await act(async () => game?.click());
+    expect(box.textContent).toContain("Count only the time with input");
+    await act(async () => box.querySelector<HTMLElement>("[role=switch]")?.click());
+    await settled();
+    expect(JSON.stringify([...client.values])).toContain('"idleLeftOut":"910001"');
+    await act(async () => root.unmount());
+  });
+
+  it("opens the import from the panel's history, on the statistics page", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    const button = box.querySelector<HTMLElement>(
+      '[aria-label="Import history from QuickLayer or another program"]',
+    );
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    await act(async () => root.render(page()));
+    expect(box.querySelector(".sh-page")?.textContent).toMatch(/Import/);
+    expect([...client.values.keys()].filter((name) => name.startsWith("points/"))).toEqual([]);
+    await act(async () => root.unmount());
+  });
+
   it("opens the statistics page closing the menus first", async () => {
     const client = standIn();
     start(client.loader);
     expect(client.routes.has(STATS_PATH)).toBe(true);
     const page = client.routes.get(STATS_PATH) as () => unknown;
     expect(page()).toBeTruthy();
+  });
+
+  it("reads the loader's navigation neither at the load nor while it draws", async () => {
+    const client = standIn();
+    const reads = vi.fn(() => client.navigation);
+    const library = Object.defineProperty({}, "Navigation", { get: reads });
+    await loadAndDraw({ ...client.loader, library });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it("draws the panel without the loader's toggle and buttons", async () => {
+    const client = standIn();
+    const access = libraryAccess("count");
+    const Lent = () => <i data-lent />;
+    const library = { ...(client.loader.library as object), DialogButton: Lent, ToggleField: Lent };
+    const plugin = start({ ...client.loader, library: counted(library, access) });
+    await settled();
+    expect(access.report().capabilities.controls).toBeUndefined();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.textContent).not.toBe("");
+    expect(box.querySelector("[data-lent]")).toBeNull();
+    expect(access.report().capabilities.controls).toBeUndefined();
+    await act(async () => root.unmount());
+  });
+
+  it("shows a notice on demand only in a build that counts the library's reads", async () => {
+    const client = standIn();
+    const toast = vi.fn((_: unknown) => true);
+    const answers = {};
+    vi.stubGlobal("__QUICKLAYER_QA__", answers);
+    start({ ...client.loader, toast }).onDismount();
+    expect(answers).toEqual({});
+    vi.stubGlobal("__QL_QA_LIBRARY_ACCESS__", "count");
+    start({ ...client.loader, toast });
+    expect(methodOf(answers, "notice")?.()).toBe(true);
+    expect(toast.mock.calls[0]?.[0]).toMatchObject({ title: "QuickLayer" });
+    vi.unstubAllGlobals();
+  });
+
+  it("compares the panel's looks, writing the history and none of the settings", async () => {
+    const client = standIn();
+    const saved = { cardMode: "list", showIcons: false };
+    client.values.set("settings/values", saved);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("__QL_QA_PANEL__", "clean");
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.textContent).toContain("Panel test");
+    await act(async () => box.querySelector<HTMLElement>('[role="option"]')?.click());
+    await settled();
+    expect(client.values.get("settings/values")).toBe(saved);
+    expect(client.values.get("panel/panel-sections")).toBe(OPEN);
+    expect([...client.values.keys()]).toContain("history/meta");
+    expect(client.call.mock.calls.map(([method]) => method)).not.toContain("latest_release");
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
   });
 
   it("leaves no route or registration behind when the loader unloads it", async () => {

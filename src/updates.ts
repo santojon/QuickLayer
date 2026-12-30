@@ -1,12 +1,13 @@
 // The update check: the backend asks QuickLayer's releases for a newer version while the user's
-// check is on, at each load and whenever the check or its channel changes. A release can come out
-// while the plugin stays loaded for days, so opening the panel and the network coming back ask
-// again, once an answer is older than AGAIN_MS. A check that fails, as at a start before the
-// network is up, is tried again after each of RETRIES_MS, until one answers. A dismissed version
-// stays out, on this device, until a newer one. The notice's button saves the release's package
-// in the Downloads folder through the backend, which asks GitHub for that version's release again
-// and checks the package against the digest it gives; only a release with no package opens its
-// page instead.
+// check is on, at each load and whenever the check or its channel changes. The backend reads the
+// channel from the settings it saved, so a change is asked about once it is saved. A release can
+// come out while the plugin stays loaded for days, so opening the panel and the network coming
+// back ask again, once an answer is older than AGAIN_MS. A check that fails, as at a start before
+// the network is up, is tried again after each of RETRIES_MS, until one answers. A dismissed
+// version stays out, on this device, until a newer one. The notice's button saves the release's
+// package in the Downloads folder through the backend, which asks GitHub for that version's
+// release again and checks the package against the digest it gives; only a release with no
+// package opens its page instead.
 import { createStore, type KeyValue } from "@shelveslabs/quicklayer-core";
 import type { UpdateFound, UpdatesPort } from "@shelveslabs/quicklayer-core/presentation";
 import type { ShSettingsPort, ShSettingsSnapshot } from "@shelveslabs/ui";
@@ -129,12 +130,12 @@ export interface Updates extends UpdatesPort {
   refresh(): void;
 }
 
-/** The check over the backend, the switches in `settings` and the dismissed version in `device`;
- *  `say` tells the download on the toaster and `browse` opens the page of a release with no
- *  package. Without either the notice only dismisses. */
+/** The check over the backend, the switches in `settings`, which tells a change once it is saved,
+ *  and the dismissed version in `device`; `say` tells the download on the toaster and `browse`
+ *  opens the page of a release with no package. Without either the notice only dismisses. */
 export function updatesOver(
   call: Call,
-  settings: ShSettingsPort,
+  settings: Pick<ShSettingsPort, "get" | "subscribe">,
   device: KeyValue,
   onError: (error: unknown) => void,
   browse?: (address: string) => void,
@@ -148,7 +149,7 @@ export function updatesOver(
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const ask = async (channel: boolean | null) =>
-    channel === null ? null : foundIn(await call("latest_release", { beta: channel }));
+    channel === null ? null : foundIn(await call("latest_release"));
   // A later check wins over one still asking.
   const keep = (mine: number, found: Release | null, dismissed: unknown) => {
     if (mine === checks) state.set({ found: found?.version === dismissed ? null : found });
