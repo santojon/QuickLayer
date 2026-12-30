@@ -23,10 +23,8 @@ function clone(repo, target) {
   const owner = OWNERS[repo] ?? "ShelvesLabs";
   const url = `https://github.com/${owner}/${repo}.git`;
   call("git", ["clone", "--depth=1", `--branch=${BRANCH}`, url, target]);
-  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: target,
-    encoding: "utf8",
-  }).trim();
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: target, encoding: "utf8" });
+  const commit = head.trim();
   console.log(`${owner}/${repo} ${BRANCH} at ${commit}`);
 }
 
@@ -35,21 +33,20 @@ function build(target) {
   call("pnpm", ["build"], target);
 }
 
-const linksOf = (dir) =>
-  linkedRepos(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")));
+const manifestOf = (dir) => JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
 
-function visit(repo, dir, steps, seen) {
+function visit(repo, dir, actions, seen) {
   const target = path.resolve(dir, "..", repo);
   if (seen.has(target)) return;
   seen.add(target);
   const missing = !existsSync(target);
-  if (missing) steps.clone(repo, target);
-  prepare(target, steps, seen);
-  if (missing) steps.build(target);
+  if (missing) actions.clone(repo, target);
+  prepare(target, actions, seen);
+  if (missing) actions.build(target);
 }
 
-export function prepare(dir, steps = { clone, build }, seen = new Set()) {
-  for (const repo of linksOf(dir)) visit(repo, dir, steps, seen);
+export function prepare(dir, actions = { clone, build }, seen = new Set()) {
+  for (const repo of linkedRepos(manifestOf(dir))) visit(repo, dir, actions, seen);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) prepare(ROOT);

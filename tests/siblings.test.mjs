@@ -13,7 +13,7 @@ function repo(name, links = []) {
 }
 
 // Clones by writing the repository with the links each one has upstream.
-function steps(upstream) {
+function fakeActions(upstream) {
   const done = [];
   return {
     done,
@@ -44,15 +44,11 @@ describe("linked libraries", () => {
   it("clones what is missing and builds each one after the libraries it links", () => {
     root = mkdtempSync(path.join(tmpdir(), "siblings-"));
     repo("edition", ["core", "ui"]);
-    const fake = steps({ core: ["ui", "data"], ui: [], data: [] });
+    const fake = fakeActions({ core: ["ui", "data"], ui: [], data: [] });
     prepare(path.join(root, "edition"), fake);
     expect(fake.done).toEqual([
-      "clone core",
-      "clone ui",
-      "build ui",
-      "clone data",
-      "build data",
-      "build core",
+      ...["clone core", "clone ui", "build ui"],
+      ...["clone data", "build data", "build core"],
     ]);
   });
 
@@ -60,7 +56,7 @@ describe("linked libraries", () => {
     root = mkdtempSync(path.join(tmpdir(), "siblings-"));
     repo("edition", ["core"]);
     repo("core", ["data"]);
-    const fake = steps({ data: [] });
+    const fake = fakeActions({ data: [] });
     prepare(path.join(root, "edition"), fake);
     expect(fake.done).toEqual(["clone data", "build data"]);
   });
