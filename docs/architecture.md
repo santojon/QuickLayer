@@ -141,13 +141,13 @@ copy runs it before it starts. A reload never leaves two copies recording.
 
 The UI library draws the client's own rows, buttons and fields where the client or the loader's
 library lends them, so a theme of the client's reaches them. The button, the toggle, the slider and
-the text field come from the loader's library only while the client has not mounted its own, and
-are read off it only as one is drawn. The section in the client's Quick Settings tab keeps the UI
-library's own pieces, and the one in its Performance tab keeps them in the UI library's colours, as
-0.2.1 drew it. Its own pieces take their colours, corners and font from the
-client's look, which the plugin hands the library once, read through `@open-gaming-tools/steam`;
-the library follows each change of the client's styles, and nothing follows them once the plugin
-unloads.
+the text field come only from the client: until it mounts its own, the UI library draws its pieces
+in their place, and the loader's library is never asked for them. The section in the client's
+Quick Settings tab keeps the UI library's own pieces, and the one in its Performance tab keeps them
+in the UI library's colours, as 0.2.1 drew it. Its own pieces take their colours, corners and
+font from the client's look, which the plugin hands the library once, read through
+`@open-gaming-tools/steam`; the library follows each change of the client's styles, and nothing
+follows them once the plugin unloads.
 
 React and the JSX runtime are the client's own: the bundle draws through the
 UI library's `host-react` stand-in, bound at each load to the React and

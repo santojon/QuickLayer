@@ -111,17 +111,17 @@ describe("the pieces the UI library draws with", () => {
     expect(typeof ui.port.dialogs?.open).toBe("function");
   });
 
-  it("lends the library's rows, buttons, fields, picker row and section", () => {
+  it("lends the library's rows, picker row and section", () => {
     const { port } = editionUi(mountedWith({}).mounted, library, vi.fn());
     for (const [path, member] of Object.entries(lentControls)) {
-      expect(memberAt(port, path)).toBe(member);
+      expect(memberAt(port, path)).toBe(drawnControls.includes(path) ? undefined : member);
     }
   });
 
   it.each([
     ["none of them mounted", {}],
     ["a toggle mounted", { controls: { ToggleRow: () => null } }],
-  ])("reads no button, toggle, slider or text field before a draw, with %s", (_, map) => {
+  ])("never reads a button, toggle, slider or text field off the library, with %s", (_, map) => {
     const access = libraryAccess("count");
     const { mounted, change } = mountedWith(map);
     const { port, own, plain } = editionUi(mounted, counted(library, access), vi.fn());
@@ -129,27 +129,21 @@ describe("the pieces the UI library draws with", () => {
     for (const path of drawnControls) {
       expect(memberAt(own, path)).toBeUndefined();
       expect(memberAt(plain, path)).toBeUndefined();
+      expect(memberAt(port, path)).toBe(memberAt(map, path));
     }
     expect(access.report().capabilities.controls).toBeUndefined();
     expect(port.controls?.LabeledRow).toBe(library.Field);
   });
 
-  it("asks the library once for a control, and keeps its answer as the client changes", () => {
-    const access = libraryAccess("count");
-    const { mounted, change } = mountedWith({});
-    const { port } = editionUi(mounted, counted(library, access), vi.fn());
-    for (const map of [{}, { focus: { FocusTarget: clientTarget } }]) {
-      change(map);
-      expect(port.controls?.ToggleRow).toBe(library.ToggleField);
-    }
-    expect(access.report().capabilities.controls).toMatchObject({ members: { ToggleField: 1 } });
-  });
-
-  it("has no control where the library refuses the read", () => {
+  it("starts where the library refuses its controls and its navigation", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const refusing = counted(library, libraryAccess("deny:controls"));
-    const { port } = editionUi(mountedWith({}).mounted, refusing, vi.fn());
-    for (const path of drawnControls) expect(memberAt(port, path)).toBeUndefined();
+    const refusing = counted(library, libraryAccess("deny:navigation,controls"));
+    const { mounted, change } = mountedWith({});
+    const { port } = editionUi(mounted, refusing, vi.fn());
+    const toggle = () => null;
+    change({ controls: { ToggleRow: toggle } });
+    expect(port.controls?.ToggleRow).toBe(toggle);
+    expect(port.controls?.ActionButton).toBeUndefined();
   });
 
   it("lends nothing the library does not have", () => {
@@ -161,12 +155,12 @@ describe("the pieces the UI library draws with", () => {
     expect(port.dialogs?.open).toBeUndefined();
   });
 
-  it("draws the client's mounted toggle row before the library's", () => {
+  it("draws the client's mounted toggle row, and no other from the library", () => {
     const clientToggle = () => null;
     const { mounted } = mountedWith({ controls: { ToggleRow: clientToggle } });
     const { port } = editionUi(mounted, library, vi.fn());
     expect(port.controls?.ToggleRow).toBe(clientToggle);
-    expect(port.controls?.SliderRow).toBe(library.SliderField);
+    expect(port.controls?.SliderRow).toBeUndefined();
   });
 
   it("keeps the focus, the menu and the dialogs on its own port, and none of the rows", () => {
@@ -186,9 +180,9 @@ describe("the pieces the UI library draws with", () => {
   it("puts a lent row that threw aside and keeps the others", () => {
     const warn = vi.fn();
     const { port } = editionUi(mountedWith({}).mounted, library, warn);
-    port.reportFailure?.("controls.ToggleRow", "it threw");
-    expect(port.controls?.ToggleRow).toBeUndefined();
-    expect(port.controls?.ActionButton).toBe(library.DialogButton);
+    port.reportFailure?.("controls.LabeledRow", "it threw");
+    expect(port.controls?.LabeledRow).toBeUndefined();
+    expect(port.page?.ControlGroup).toBe(library.PanelSection);
     expect(warn).toHaveBeenCalledOnce();
   });
 

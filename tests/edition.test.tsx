@@ -229,7 +229,7 @@ describe("the edition under the loader", () => {
     expect(reads).not.toHaveBeenCalled();
   });
 
-  it("reads the loader's toggle and buttons once the panel draws them, none before", async () => {
+  it("draws the panel without the loader's toggle and buttons", async () => {
     const client = standIn();
     const access = libraryAccess("count");
     const Lent = () => <i data-lent />;
@@ -240,10 +240,9 @@ describe("the edition under the loader", () => {
     const box = document.createElement("div");
     const root = createRoot(box);
     await act(async () => root.render(plugin.content));
-    expect(box.querySelector("[data-lent]")).not.toBeNull();
-    const read = access.report().capabilities.controls?.members ?? {};
-    expect(read.ToggleField).toBe(1);
-    expect(Object.values(read).every((times) => times === 1)).toBe(true);
+    expect(box.textContent).not.toBe("");
+    expect(box.querySelector("[data-lent]")).toBeNull();
+    expect(access.report().capabilities.controls).toBeUndefined();
     await act(async () => root.unmount());
   });
 
