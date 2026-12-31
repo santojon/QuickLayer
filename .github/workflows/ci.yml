@@ -41,7 +41,7 @@ jobs:
       # The Linux program links against an older glibc than the runner's, through zig.
       - name: Install zig and cargo-zigbuild
         run: |
-          python -m pip install ziglang==0.17.1 cargo-zigbuild==0.24.0 ruff==0.15.16
+          python -m pip install ziglang==0.17.1 cargo-zigbuild==0.24.0 ruff==0.17.8
 
       # plugin-sdk is private; the organization's GitHub App reads it.
       - name: Token that reads plugin-sdk
