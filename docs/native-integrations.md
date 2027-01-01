@@ -15,7 +15,7 @@ Each tab keeps every control of its own.
 
 ## Turning them on
 
-**Native integrations** in the panel turns them on. Before any section is
+**Native integrations**, in the panel's **Advanced**, turns them on. Before any section is
 placed, QuickLayer asks once, saying what each tab will show; nothing is placed
 until you accept. Each tab then has its own switch, and turning native
 integrations off takes every section back.

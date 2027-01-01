@@ -1,4 +1,5 @@
 import type { QuickAccessTab, QuickAccessTabState } from "@open-gaming-tools/steam";
+import { createStore, type Copies } from "@shelveslabs/quicklayer-core";
 import { describe, expect, it, vi } from "vitest";
 import { OWN_TAB_SWITCH, ownTabOver } from "../src/own-tab";
 
@@ -38,10 +39,12 @@ function standIn(answer: QuickAccessTabState = "shown") {
     },
   };
   const tell = vi.fn();
+  const copies = createStore<Copies>({});
   const own = ownTabOver({
     tab,
     places: places as never,
     settings,
+    copies,
     content: () => ({ icon: "icon", label: "QuickLayer", panel: "panel" }),
     tell,
   });
@@ -57,7 +60,7 @@ function standIn(answer: QuickAccessTabState = "shown") {
     where = next;
     for (const listener of tabListeners) listener(next);
   };
-  return { own, tab, tell, turn, found, moved, tabListeners };
+  return { own, tab, copies, tell, turn, found, moved, tabListeners };
 }
 
 describe("QuickLayer's own tab", () => {
@@ -82,6 +85,21 @@ describe("QuickLayer's own tab", () => {
     s.turn(true);
     stop();
     expect(s.tab.remove).toHaveBeenCalledOnce();
+  });
+
+  it("gives its tab up to the hub's, and takes it back when the hub's edition leaves", () => {
+    const s = standIn();
+    const stop = s.own.follow();
+    s.turn(true);
+    expect([s.copies.get(), s.tab.state()]).toEqual([{ loader: { ownTab: true } }, "shown"]);
+    s.copies.set({ hub: { ownTab: true } });
+    expect(s.tab.state()).toBe("off");
+    s.copies.set({ hub: { ownTab: false } });
+    expect(s.tab.state()).toBe("off");
+    s.copies.set({ hub: undefined });
+    expect(s.tab.state()).toBe("shown");
+    stop();
+    expect(s.copies.get().loader).toBeUndefined();
   });
 
   it("offers the switch once the client's tabs are found, or while the tab is shown", () => {

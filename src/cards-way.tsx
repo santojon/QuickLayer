@@ -1,53 +1,18 @@
-// The controller's way between QuickLayer's panel and the cards in the panel layout. The client
-// closes the Quick Access menu when the main window's own navigation takes the focus, so while
-// QuickLayer's panel shows, the cards are drawn from it, through a portal into their element: the
-// client then counts them as part of the panel. Otherwise they are drawn on their own, for touch.
-import { createStore, type Store } from "@shelveslabs/quicklayer-core";
-import { type Display, useStore } from "@shelveslabs/quicklayer-core/presentation";
+// The controller's way to the cards and back, at the left side of the Quick Access: the menu's own
+// navigation reaches them from any tab. Where the client has no such side, they are drawn on their
+// own, for touch.
+import type { CardsApartFocus, CardsSide } from "@shelveslabs/quicklayer-core/presentation";
 import type { HostUiPort } from "@shelveslabs/ui";
-import { createPortal } from "@shelveslabs/ui/host-react";
-import {
-  type ComponentType,
-  type ReactElement,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useState,
-} from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { MakeRoot, Root } from "./beside";
-import { isObject, memberOf, tried } from "./shape";
+import type { MenuFocus } from "./cards-side";
+import { isObject, memberOf } from "./shape";
 
 const FILL = { position: "absolute", inset: 0 } as const;
 
-interface AsideProps {
-  readonly childFocusDisabled: boolean;
-  readonly children: ReactNode;
-}
-
-interface CardsPlace {
-  readonly host: Element;
-  readonly node: ReactElement;
-}
-
-export interface CardsWayState {
-  /** The cards and their element; null while there are none. */
-  readonly cards: CardsPlace | null;
-  /** Where the panel draws the cards; null while it does not. */
-  readonly layer: Element | null;
-  /** The panel of QuickLayer's that shows; null while none does. */
-  readonly panel: Element | null;
-}
-
-/** What a press on a card is: A or a direction. */
-export type CardPress = "activate" | "down" | "up" | "left" | "right";
-
-const PRESSES: Readonly<Record<string, CardPress>> = {
-  OK: "activate",
-  DIR_DOWN: "down",
-  DIR_UP: "up",
-  DIR_LEFT: "left",
-  DIR_RIGHT: "right",
-};
+const COLUMN = ".sh-layer-flyout";
+const CARDS = ".ql-layer:not([inert]) .sh-layer-card";
+const TIMES_ON = 5;
 
 const DIRECTIONS = ["DIR_DOWN", "DIR_UP", "DIR_LEFT", "DIR_RIGHT"];
 
@@ -61,222 +26,172 @@ function codeOf(ui: HostUiPort, name: string): unknown {
   return isObject(codes) && Object.values(codes).includes(other) ? undefined : other;
 }
 
-/** The press the client's button is, by the codes a port has now. */
-export function pressOf(ui: HostUiPort, button: unknown): CardPress | undefined {
-  if (button === undefined) return undefined;
-  const name = Object.keys(PRESSES).find((each) => codeOf(ui, each) === button);
-  return name === undefined ? undefined : PRESSES[name];
-}
-
 /** Whether the controller can go in and out of the cards: the client lends its focus target, and
  *  the codes of A and of every direction are known. */
 export const canEnter = (ui: HostUiPort): boolean =>
   ui.focus?.FocusTarget !== undefined &&
-  Object.keys(PRESSES).every((name) => codeOf(ui, name) !== undefined);
+  ["OK", ...DIRECTIONS].every((name) => codeOf(ui, name) !== undefined);
 
-const STEPS: Readonly<Partial<Record<CardPress, number>>> = { down: 1, up: -1 };
+interface StopsProps {
+  readonly focusable: boolean;
+  readonly "flow-children": "column";
+  readonly style: typeof FILL;
+  readonly children: ReactNode;
+}
 
-/** What a press on a card is read and answered with. */
-export interface CardsController {
-  /** The client's focus target, which keeps the cards out of the panel's own moves. */
-  readonly ui: HostUiPort;
-  pressOf(button: unknown): CardPress | undefined;
-  moveTo(element: Element): void;
+/** The cards as one child of the menu's navigation, which takes no focus itself. */
+export function CardStops(props: { readonly ui: HostUiPort; readonly children: ReactNode }) {
+  const FocusTarget = props.ui.focus?.FocusTarget as ComponentType<StopsProps> | undefined;
+  if (!FocusTarget) return props.children;
+  return (
+    <FocusTarget focusable={false} flow-children="column" style={FILL}>
+      {props.children}
+    </FocusTarget>
+  );
 }
 
 export interface CardsWay {
-  readonly state: Store<CardsWayState>;
-  /** The root of the cards' element: draws them on their own while the panel does not. */
+  /** The root of the cards' element: draws them at the side, or there while it does not. */
   rootIn: MakeRoot;
-  /** Draws the cards from the panel around it. */
-  FromPanel(): ReactNode;
   /** Whether the controller may move the focus to an element of the cards. */
   mayMove(element: Element): boolean;
-  /** Runs a move of the user's own from the panel's row into the cards. */
-  enter(move: () => boolean): boolean;
-  /** Gives the focus back to the panel's row. */
-  leave(): void;
-  /** Set by the panel's row while it is drawn: how it takes the focus. */
-  back(take: (() => void) | null): void;
+  /** Gives the focus back to where it came from in the menu; false when it stays on the card. */
+  leave(): boolean;
+  useCount(): number;
 }
 
-const holdsFocus = (host: Element | undefined) =>
-  host?.contains(host.ownerDocument.activeElement) ?? false;
-
-// Each stop of the client's in the cards, or in what a card opened beside them; the groups around
-// them are targets too.
-function stopsAround(host: Element): Element[] {
-  const beside = host.ownerDocument.activeElement?.closest(".sh-layer-flyout");
-  const group = beside ?? host.querySelector(".sh-card-arrangement");
-  const targets = [...(group?.querySelectorAll("[data-sh-target]") ?? [])];
-  return targets.filter((target) => !target.querySelector("[data-sh-target]"));
+export interface WayBack {
+  goToTab(): void;
+  enter(): boolean;
+  moveTo(element: Element): boolean;
+  isOn(element: Element): boolean;
+  isInterrupted(): boolean;
 }
 
-const directionOf = (detail: unknown) =>
-  new CustomEvent("vgp_ondirection", { bubbles: true, cancelable: true, detail });
-
-// Tells whether an element of the panel shows, in the panel's own window.
-function followShowing(element: Element, tell: (showing: boolean) => void): () => void {
-  const Observer = element.ownerDocument.defaultView?.IntersectionObserver;
-  if (!Observer) return () => {};
-  const observer = new Observer((seen) => tell(seen.at(-1)?.isIntersecting ?? false));
-  observer.observe(element);
-  return () => observer.disconnect();
+// The client may focus the tab again as it changes: the card has to keep the focus for a while.
+export function keepPlace(card: unknown, way: WayBack): () => boolean {
+  const page = memberOf(card, "ownerDocument") as Document | undefined;
+  const cards = () => [...(page?.querySelectorAll(CARDS) ?? [])];
+  const place = cards().indexOf(card as Element);
+  if (place < 0) return () => false;
+  let isTabAsked = false;
+  let hasEntered = false;
+  let timesOn = 0;
+  return () => {
+    if (way.isInterrupted()) return true;
+    const now = cards();
+    const next = now[place] ?? now.at(-1);
+    if (!next) return false;
+    if (!isTabAsked) {
+      isTabAsked = true;
+      way.goToTab();
+      return false;
+    }
+    if (way.isOn(next)) {
+      timesOn += 1;
+      return timesOn === TIMES_ON;
+    }
+    timesOn = 0;
+    if (hasEntered && now.some(way.isOn)) return true;
+    hasEntered = way.enter();
+    if (hasEntered) way.moveTo(next);
+    return false;
+  };
 }
 
-// The client reaches the cards only by a move asked for, never on its way through the panel.
-function Aside(props: { readonly ui: HostUiPort; readonly children: ReactNode }) {
-  const FocusTarget = props.ui.focus?.FocusTarget as ComponentType<AsideProps> | undefined;
-  if (!FocusTarget) return props.children;
-  return <FocusTarget childFocusDisabled>{props.children}</FocusTarget>;
-}
-
-/** The way for the cards that `rootIn` gives a root. Only the panel layout takes it. */
-export function cardsWay(
-  rootIn: MakeRoot,
-  display: Pick<Display, "state">,
-  controller: CardsController,
-): CardsWay {
-  const state = createStore<CardsWayState>({ cards: null, layer: null, panel: null });
-  const showing = new Set<Element>();
-  let entering = false;
+/** The way for the cards that `rootIn` gives a root. */
+export function cardsWay(rootIn: MakeRoot, menu: MenuFocus, side: CardsSide): CardsWay {
+  let host: Element | undefined;
+  // The page of the last cards, also once they went.
+  let page: Document | undefined;
   let touched = false;
-  let takeBack: (() => void) | null = null;
+  let repeated = false;
+  let useCount = 0;
+  let isTouchForgotten = false;
+  let focusedAtTouch: Element | null = null;
+  let stopHearingMenu = () => {};
+  const entered = new WeakSet<Element>();
 
-  const held = () => state.get().panel !== null && holdsFocus(state.get().cards?.host);
+  function hasLeftSinceTouch(cards: Element): boolean {
+    const at = menu.focusedBeyondTabs(cards.ownerDocument);
+    isTouchForgotten ||=
+      menu.isCovered() || (at !== null && at !== focusedAtTouch && !cards.contains(at));
+    return isTouchForgotten;
+  }
 
-  // Without the row, the first stop of the panel takes the focus: it never stays with the cards.
-  const leave = () => {
-    const { cards, panel } = state.get();
-    const at = held() ? cards?.host.ownerDocument.activeElement : undefined;
-    (at as HTMLElement | undefined)?.blur();
-    if (takeBack) takeBack();
-    else panel?.querySelector<HTMLElement>(".sh-focusable")?.focus();
+  // A touch moves the focus only into the column it opens and out of the one it closes.
+  function mayMoveByTouch(element: Element, active: Element | null): boolean {
+    const column = element.closest(COLUMN);
+    if (!column) return Boolean(active?.closest(COLUMN) && menu.isOn(active));
+    if (entered.has(column)) return false;
+    entered.add(column);
+    return true;
+  }
+
+  // What a touch leaves focused in the cards' window is not the controller's.
+  const apartFocus: CardsApartFocus = {
+    isHeld() {
+      const at = host?.ownerDocument.activeElement;
+      if (touched || !at || !host?.contains(at)) return false;
+      return menu.isOn(at);
+    },
+    isLost: () => page !== undefined && menu.isLost(page),
+    giveBack: menu.take,
+    onMenuUsed: (listener) =>
+      menu.onUsed((target) => {
+        if (!host?.contains(target)) listener();
+      }),
   };
 
-  // The own tab and the loader's list each have a panel; the first one that shows draws the cards.
-  // The focus leaves the cards before their panel does.
-  const show = (panel: Element, shows: boolean) => {
-    if (shows) showing.add(panel);
-    else showing.delete(panel);
-    const [first = null] = showing;
-    if (first === state.get().panel) return;
-    if (held()) leave();
-    state.set({ panel: first });
-  };
-
-  const usePanelLayout = () => useStore(display.state).options.mode === "panel";
-
-  // The layer the panel draws the cards in belongs to the cards' own root, which leaves alone what
-  // the panel puts in it.
-  function Layer() {
-    const [own, setOwn] = useState<HTMLElement | null>(null);
-    useLayoutEffect(() => {
-      if (!own) return undefined;
-      followInput(own);
-      state.set({ layer: own });
-      return () => {
-        if (state.get().layer === own) state.set({ layer: null });
-      };
-    }, [own]);
-    return <div ref={setOwn} style={FILL} />;
-  }
-
-  function Alone(props: { readonly node: ReactElement }) {
-    const { panel } = useStore(state);
-    return usePanelLayout() && panel ? <Layer /> : props.node;
-  }
-
-  function Drawing() {
-    const { cards, layer, panel: drawing } = useStore(state);
-    const [mark, setMark] = useState<Element | null>(null);
-    const panel = mark?.parentElement;
-    useEffect(() => {
-      if (!panel) return undefined;
-      show(panel, true);
-      const stop = followShowing(panel, (shows) => show(panel, shows));
-      return () => {
-        stop();
-        show(panel, false);
-      };
-    }, [panel]);
-    const drawn = panel && drawing === panel ? cards : null;
-    return (
-      <>
-        <span ref={setMark} hidden />
-        {drawn && layer && (
-          <Aside ui={controller.ui}>
-            {tried(() => createPortal(drawn.node, layer)) as ReactNode}
-          </Aside>
-        )}
-      </>
-    );
-  }
-
-  const FromPanel = () => (usePanelLayout() ? <Drawing /> : null);
-
-  // The client answers a press as it reaches the window of the panel, and a press on a card reaches
-  // the main one: A and the directions are answered here. A direction is told to the card first,
-  // which may take it.
-  function move(stop: Element, stops: readonly Element[], press: CardPress, detail: unknown) {
-    if (!stop.dispatchEvent(directionOf(detail))) return;
-    const next = stops[stops.indexOf(stop) + (STEPS[press] ?? stops.length)];
-    if (next) controller.moveTo(next);
-  }
-
-  function answer(host: Element, press: CardPress, detail: unknown): void {
-    const stops = stopsAround(host);
-    const stop = stops.find((each) => each === host.ownerDocument.activeElement);
-    if (!stop) return;
-    if (press === "activate") (stop as HTMLElement).click();
-    else move(stop, stops, press, detail);
-  }
-
-  function followInput(host: Element): void {
-    host.addEventListener("pointerdown", () => (touched = true), true);
-    host.addEventListener("vgp_onbuttondown", () => (touched = false), true);
-    host.addEventListener("vgp_onbuttondown", (event) => {
-      const detail = memberOf(event, "detail");
-      const press = controller.pressOf(memberOf(detail, "button"));
-      if (press && !event.defaultPrevented) answer(host, press, detail);
+  function followTouch(cards: Element): void {
+    touched = true;
+    useCount += 1;
+    isTouchForgotten = false;
+    const at = menu.focusedBeyondTabs(cards.ownerDocument);
+    // A column that closes gives the focus back to where it was before the first touch.
+    if (!at || !cards.contains(at)) focusedAtTouch = at;
+    stopHearingMenu();
+    stopHearingMenu = menu.onPressed((target) => {
+      if (!cards.contains(target)) isTouchForgotten = true;
     });
   }
 
+  function followInput(cards: Element): void {
+    cards.addEventListener("pointerdown", () => followTouch(cards), true);
+    const pressed = (event: Event) => {
+      touched = false;
+      repeated = memberOf(memberOf(event, "detail"), "is_repeat") === true;
+      if (!repeated) useCount += 1;
+    };
+    cards.addEventListener("vgp_onbuttondown", pressed, true);
+  }
+
   return {
-    state,
-    rootIn(host): Root | undefined {
-      const root = rootIn(host);
+    rootIn(element): Root | undefined {
+      const root = rootIn(element);
       if (!root) return undefined;
+      followInput(element);
+      page = element.ownerDocument;
       return {
         render(node) {
-          state.set({ cards: { host, node } });
-          root.render(<Alone node={node} />);
+          host = element;
+          root.render(<side.Place cards={node} apart={node} focus={apartFocus} />);
         },
         unmount() {
-          if (held()) leave();
-          state.set({ cards: null });
+          host = undefined;
+          stopHearingMenu();
           root.unmount();
         },
       };
     },
-    FromPanel,
     mayMove(element) {
-      const host = state.get().cards?.host;
-      if (!state.get().panel || !host?.contains(element)) return false;
-      return entering || (!touched && holdsFocus(host));
+      if (!side.state.get().joined || !host?.contains(element)) return false;
+      const { activeElement } = host.ownerDocument;
+      if (touched) return !hasLeftSinceTouch(host) && mayMoveByTouch(element, activeElement);
+      return !menu.isInContent() && host.contains(activeElement);
     },
-    enter(move) {
-      entering = true;
-      touched = false;
-      try {
-        return move();
-      } finally {
-        entering = false;
-      }
-    },
-    leave,
-    back(take) {
-      takeBack = take;
-    },
+    // A button held down does not leave the side: the menu would take its next presses.
+    leave: () => !repeated && side.leave(),
+    useCount: () => useCount,
   };
 }

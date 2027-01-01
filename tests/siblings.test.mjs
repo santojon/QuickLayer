@@ -89,6 +89,23 @@ describe("linked libraries", () => {
     prepareCrates(path.join(root, "edition"), fake);
     expect(fake.done).toEqual(["clone plugin-sdk"]);
   });
+
+  it("clones what a cloned crate takes through its linked packages, and nothing else it links", () => {
+    root = mkdtempSync(path.join(tmpdir(), "siblings-"));
+    const crate = (name, manifest) => {
+      mkdirSync(path.join(root, name, "native"), { recursive: true });
+      writeFileSync(path.join(root, name, "native", "Cargo.toml"), manifest);
+    };
+    repo("edition");
+    crate("edition", 'core = { path = "../../core/native" }');
+    const fake = fakeActions({ core: ["engine", "ui"], engine: [] });
+    const clone = (name, target) => {
+      fake.clone(name, target);
+      if (name === "core") crate(name, 'a = { path = "../node_modules/@x/engine/native" }');
+    };
+    prepareCrates(path.join(root, "edition"), { clone });
+    expect(fake.done).toEqual(["clone core", "clone engine"]);
+  });
 });
 
 describe("the clone", () => {

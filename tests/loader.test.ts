@@ -12,6 +12,12 @@ describe("the loader", () => {
     expect(callPluginMethod).toHaveBeenLastCalledWith("user_folder", {});
   });
 
+  it("rejects a call the loader answers as failed", async () => {
+    const callPluginMethod = async () => ({ success: false, result: "the backend keeps stopping" });
+    const { call } = loaderOf({ callPluginMethod }, {});
+    await expect(call("read_value", { name: "history/raw" })).rejects.toThrow("keeps stopping");
+  });
+
   it("connects when the entry is called with nothing, and calls with one object", async () => {
     const call = vi.fn(async () => "answer");
     const connect = vi.fn(() => ({ call, routerHook: "hook" }));

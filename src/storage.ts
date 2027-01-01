@@ -2,6 +2,7 @@
 // key, each written whole and in place only once it is complete.
 import type { KeyValue } from "@shelveslabs/quicklayer-core";
 import type { Call } from "./loader";
+import type { DamagedFile } from "./settings";
 
 // Longer than any write the backend makes, so only a backend that is gone ends a call here.
 const CALL_LIMIT_MS = 30_000;
@@ -27,3 +28,10 @@ export function backendKeyValue(call: Call, folder: string): KeyValue {
     remove: async (key) => void (await call("remove_value", { name: name(key) })),
   };
 }
+
+const SETTINGS = { name: "settings/values" };
+
+export const settingsFile = (call: Call): DamagedFile => ({
+  isDamaged: async () => (await call("is_value_damaged", SETTINGS)) === true,
+  replace: async (value) => void (await call("set_value_aside", { ...SETTINGS, value })),
+});

@@ -1,7 +1,8 @@
 // What the user can do from a card: QuickLayer's statistics on the game, the game's page in the
-// client, the game itself, or leaving it out of the cards. Going back to a running game closes the
-// menus over it. The page and the start go through the client's own calls; where the client has
-// none to offer, the game opens on its page, where the client's own button starts it.
+// client, the game itself, or leaving it out of the cards. The page, and a game already open, are
+// shown with the menus over them closed, and the game in place of any other page. The page and the
+// start go through the client's own calls; where the client has none to offer, the game opens on
+// its page, where the client's own button starts it.
 import type { AppLaunch, WindowMove } from "@open-gaming-tools/steam";
 import type { Engine } from "@shelveslabs/quicklayer-core";
 import { type CardActions, hideGame } from "@shelveslabs/quicklayer-core/presentation";
@@ -16,11 +17,18 @@ export interface ActionsFrom {
   readonly launch: (appId: number) => AppLaunch;
   /** Opens a page of the client by its path. */
   readonly openPage: (path: string) => void;
+  /** The path of the page the client's window shows; undefined where it does not tell. */
+  readonly shownPage: () => string | undefined;
   readonly closeSideMenus: () => void;
+  /** Told when what was chosen leads away from the Quick Access. */
+  readonly leaveMenu: () => void;
   readonly openStats: (game: number) => void;
-  readonly onLeave: () => void;
+  readonly onLeave: () => boolean;
   readonly warn: (what: string, error?: unknown) => void;
 }
+
+// The client's page of the game being played.
+const PLAY_PAGE = "/apprunning";
 
 const gamePage = (appId: number) => `/library/app/${appId}`;
 
@@ -44,18 +52,37 @@ function guarded(what: string, call: () => WindowMove | AppLaunch, from: Actions
 export function cardActions(from: ActionsFrom): CardActions {
   const page = (appId: number) => from.openPage(gamePage(appId));
   const open = (appId: number) => {
+    // The Quick Access menu left open would cover the page.
+    from.closeSideMenus();
     const move = guarded("the game's page", () => from.openApp(appId), from);
     if (!answered(move, "the game's page was not opened", from)) page(appId);
   };
   const start = (appId: number) => {
     const launch = guarded("the game", () => from.launch(appId), from);
-    if (!answered(launch, "the game was not started", from)) page(appId);
+    if (answered(launch, "the game was not started", from)) return;
+    from.closeSideMenus();
+    page(appId);
+  };
+  // The game shows under the menus only from its own page.
+  const comeBack = () => {
+    from.closeSideMenus();
+    const shown = from.shownPage();
+    if (shown !== undefined && shown !== PLAY_PAGE) from.openPage(PLAY_PAGE);
   };
   return {
-    openDetail: (appId) => from.openStats(appId),
-    openGame: open,
-    play(appId) {
-      if (from.engine.current()?.appId === appId) from.closeSideMenus();
+    openDetail(appId) {
+      from.leaveMenu();
+      from.openStats(appId);
+    },
+    openGame(appId) {
+      from.leaveMenu();
+      open(appId);
+    },
+    play(appId, running) {
+      from.leaveMenu();
+      if (from.engine.current()?.appId === appId) comeBack();
+      // The game ended with the menu open.
+      else if (running) open(appId);
       else start(appId);
     },
     hide: (appId) => hideGame(from.settings, appId),

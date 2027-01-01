@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -38,7 +39,7 @@ def plant_package(root: Path, name: str, version: str, notices: str = "", under:
 
 def plant_tree(root: Path) -> None:
     """A plugin tree with the repository's backend and manifest, and a built bundle."""
-    for name in ["main.py", "plugin.json", *package.BACKEND, package.ICON]:
+    for name in ["main.py", "plugin.json", package.BRIDGE, package.ICON]:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, root / name)
     deps = {"@acme/drawn": "^2.0.0", "@acme/read": "link:../read"}
@@ -48,10 +49,11 @@ def plant_tree(root: Path) -> None:
         plant(root, name, f"{name}\n")
     plant(root, "pnpm-lock.yaml", LOCKFILE)
     plant(root, "dist/index.js", "export default 1;\n")
-    (root / "bin/linux-x86_64").mkdir(parents=True)
-    (root / package.PROGRAM).write_bytes(b"\x7fELF program")
+    for name, start in package.PROGRAMS.items():
+        (root / name).parent.mkdir(parents=True)
+        (root / name).write_bytes(start + b" program")
     plant(root, "native/THIRD_PARTY_NOTICES.md", "# Third-party notices\n")
-    plant(root, "backend/__pycache__/quicklayer_files.pyc", "cache")
+    plant(root, "backend/__pycache__/quicklayer_bridge.pyc", "cache")
     plant_package(root, "@acme/drawn", "2.0.0", "Icons: drawn after a set of icons.\n")
     plant_package(root, "@acme/read", "0.1.0")
     plant_package(root, "@acme/carried", "3.0.0", under="node_modules/@acme/read/")
@@ -70,6 +72,9 @@ class PackageTest(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.root = Path(self.folder.name)
         plant_tree(self.root)
+        starting = unittest.mock.patch.object(package, "can_start", return_value=False)
+        starting.start()
+        self.addCleanup(starting.stop)
         self.zip = self.root / "quicklayer-v1.2.3.zip"
 
     def tearDown(self):
@@ -86,37 +91,52 @@ class PackageTest(unittest.TestCase):
             for info, old in kept:
                 zf.writestr(info, data if info.filename == f"quicklayer/{name}" else old)
 
-    def test_packs_one_folder_whose_backend_starts(self):
+    def test_packs_one_folder_with_the_bridge_to_the_backend(self):
         self.assertEqual(self.make(), 0)
         with zipfile.ZipFile(self.zip) as zf:
             names = zf.namelist()
             main = zf.getinfo("quicklayer/main.py")
-        self.assertIn("quicklayer/backend/quicklayer_files.py", names)
+        self.assertIn("quicklayer/backend/quicklayer_bridge.py", names)
         self.assertIn("quicklayer/assets/tab-icon.svg", names)
         self.assertFalse(any("__pycache__" in n for n in names))
         self.assertEqual(main.external_attr >> 16, 0o755)
+
+    def test_refuses_a_package_whose_backend_does_not_start(self):
+        package.can_start.return_value = True
+        self.assertEqual(self.make(), 3)
+        self.assertIn("the backend does not start", package.start_problems(self.zip)[0])
+
+    @unittest.skipUnless(
+        package.can_start() and (ROOT / package.LINUX_PROGRAM).is_file(),
+        "needs the program built for this system",
+    )
+    def test_starts_the_backend_of_the_package(self):
+        shutil.copy(ROOT / package.LINUX_PROGRAM, self.root / package.LINUX_PROGRAM)
+        self.make()
         self.assertEqual(package.start_problems(self.zip), [])
 
     def test_packs_the_compiled_backend_with_its_notices(self):
         self.make()
         with zipfile.ZipFile(self.zip) as zf:
-            program = zf.getinfo(f"quicklayer/{package.PROGRAM}")
+            program = zf.getinfo(f"quicklayer/{package.LINUX_PROGRAM}")
             notices = zf.read(f"quicklayer/{package.PROGRAM_NOTICES}").decode()
         self.assertEqual(program.external_attr >> 16, 0o755)
         self.assertEqual(notices, "# Third-party notices\n")
 
     def test_refuses_to_pack_without_the_compiled_backend(self):
-        (self.root / package.PROGRAM).unlink()
-        self.assertEqual(self.make(), 2)
-        self.assertEqual(package.build_problem(self.root), f"{package.PROGRAM} is missing")
+        for program, start in package.PROGRAMS.items():
+            (self.root / program).unlink()
+            self.assertEqual(self.make(), 2)
+            self.assertEqual(package.build_problem(self.root), f"{program} is missing")
+            (self.root / program).write_bytes(start)
 
     def test_refuses_any_other_binary_and_a_program_for_another_system(self):
         self.make()
         self.repack("dist/index.js", b"\x7fELF elsewhere")
-        self.repack(package.PROGRAM, b"\xcf\xfa\xed\xfe")
+        self.repack(package.LINUX_PROGRAM, b"\xcf\xfa\xed\xfe")
         _, problems = package.package_problems(self.zip)
         self.assertIn("dist/index.js is an executable binary", problems)
-        self.assertIn(f"{package.PROGRAM} is not a Linux program", problems)
+        self.assertIn(f"{package.LINUX_PROGRAM} is not a program for its system", problems)
 
     def test_gives_the_same_bytes_for_the_same_tree(self):
         self.make()

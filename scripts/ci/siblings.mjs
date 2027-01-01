@@ -11,7 +11,11 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BRANCH = process.env.SIBLINGS_BRANCH || "next";
-const OWNERS = { steam: "open-gaming-tools", "game-criteria": "open-gaming-tools" };
+const OWNERS = {
+  steam: "open-gaming-tools",
+  "game-criteria": "open-gaming-tools",
+  "game-progress": "open-gaming-tools",
+};
 
 const call = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 
@@ -64,12 +68,23 @@ export function crateRepos(manifest) {
   return [...new Set(found.map((match) => match[1]))];
 }
 
+// The repositories whose crates `dir` takes through its node_modules, from packages it links.
+function linkedCrateRepos(dir, manifest) {
+  const names = [...manifest.matchAll(/path = "\.\.\/node_modules\/(@[\w.-]+\/[\w.-]+)\//g)];
+  if (names.length === 0) return [];
+  const { dependencies, devDependencies } = manifestOf(dir);
+  const all = { ...dependencies, ...devDependencies };
+  return linkedRepos({ dependencies: Object.fromEntries(names.map(([, n]) => [n, all[n]])) });
+}
+
 export function prepareCrates(dir, actions = { clone }) {
-  const manifest = path.join(dir, "native", "Cargo.toml");
-  if (!existsSync(manifest)) return;
-  for (const repo of crateRepos(readFileSync(manifest, "utf8"))) {
+  const file = path.join(dir, "native", "Cargo.toml");
+  if (!existsSync(file)) return;
+  const manifest = readFileSync(file, "utf8");
+  for (const repo of [...crateRepos(manifest), ...linkedCrateRepos(dir, manifest)]) {
     const target = path.resolve(dir, "..", repo);
     if (!existsSync(target)) actions.clone(repo, target);
+    prepareCrates(target, actions);
   }
 }
 

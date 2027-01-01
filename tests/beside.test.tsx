@@ -1,17 +1,14 @@
-import type { ClientPlaces, QuickAccessMeasure } from "@open-gaming-tools/steam";
-import { createStore, type LeaseState } from "@shelveslabs/quicklayer-core";
+import type { ClientPlaces, QuickAccessFold, QuickAccessMeasure } from "@open-gaming-tools/steam";
+import { cardsTurn, createStore, type LeaseState } from "@shelveslabs/quicklayer-core";
 import {
   createDisplay,
   DEFAULT_DISPLAY,
   type DisplayOptions,
+  type QuickAccessRoom,
 } from "@shelveslabs/quicklayer-core/presentation";
-import { bindClientReact, createHostRoot } from "@shelveslabs/ui/host-react";
-import * as React from "react";
 import { act } from "react";
-import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cardsWay } from "../src/cards-way";
 import { type BesideDeps, boxBeside, cardsBeside, MARK, type MakeRoot } from "../src/beside";
 
 const VIEW = { width: 854, height: 534 };
@@ -20,6 +17,12 @@ const NARROW: QuickAccessMeasure = { shown: true, wide: false, narrow: 348, wind
 const WIDE: QuickAccessMeasure = { shown: true, wide: true, narrow: null, window: VIEW };
 
 describe("where the cards go", () => {
+  it("ends the cards with the menu while the keyboard is under it", () => {
+    expect(boxBeside(NARROW, VIEW, "panel", 295)).toMatchObject({ top: 40, height: 255 });
+    expect(boxBeside(NARROW, VIEW, "stack", 295)).toMatchObject({ top: 56, height: 223 });
+    expect(boxBeside(NARROW, VIEW, "panel", VIEW.height)?.height).toBe(452);
+  });
+
   it("gives the stack the area left of the menu, below the gap at the top", () => {
     expect(boxBeside(NARROW, VIEW, "stack")).toEqual({
       left: 0,
@@ -93,6 +96,9 @@ function standIn() {
   };
   const display = createDisplay({ declared: DEFAULT_DISPLAY });
   const lease = createStore<{ readonly state: LeaseState | null }>({ state: { held: true } });
+  // Where the copies of the plugin meet, and the one these cards belong to.
+  const channel = {};
+  const turn = cardsTurn(channel, "quicklayer-loader", lease);
   // The client shows the menu by its box's style and widens it by its holder's class.
   const open = async (next: QuickAccessMeasure) => {
     measure = next;
@@ -113,7 +119,19 @@ function standIn() {
   const rootBack = () => {
     rootless = false;
   };
-  return { box, places, display, lease, open, remount, unmount, rootBack, reads: () => reads };
+  return {
+    box,
+    places,
+    display,
+    lease,
+    channel,
+    turn,
+    open,
+    remount,
+    unmount,
+    rootBack,
+    reads: () => reads,
+  };
 }
 
 const rootIn: MakeRoot = (host) => createRoot(host);
@@ -130,6 +148,8 @@ async function started(
   s: ReturnType<typeof standIn>,
   make: MakeRoot = rootIn,
   trial?: BesideDeps["trial"],
+  cards: BesideDeps["cards"] = () => <p>cards</p>,
+  menuFold: QuickAccessFold = { fold: async () => ({ ok: true }), unfold: () => {} },
 ) {
   const warn = vi.fn();
   const tell = vi.fn();
@@ -137,8 +157,9 @@ async function started(
     places: s.places,
     rootIn: make,
     display: s.display,
-    lease: s.lease,
-    cards: () => <p>cards</p>,
+    turn: s.turn,
+    cards,
+    menuFold,
     mainView: () => window,
     trial,
     warn,
@@ -151,30 +172,6 @@ async function started(
 
 const choose = (s: ReturnType<typeof standIn>, options: Partial<DisplayOptions>) =>
   act(() => s.display.updateDeclared({ ...DEFAULT_DISPLAY, ...options }));
-
-describe("the cards the panel draws beside the menu", () => {
-  it("are back when the menu widens for another column and narrows, with the panel there", async () => {
-    bindClientReact({ react: () => React, dom: () => ({ createPortal, createRoot }) });
-    const s = standIn();
-    act(() => s.display.updateDeclared({ ...DEFAULT_DISPLAY, mode: "panel" }));
-    const way = cardsWay((host) => createHostRoot(host), s.display, {
-      ui: {},
-      pressOf: () => undefined,
-      moveTo: () => {},
-    });
-    const panel = createRoot(document.body.appendChild(document.createElement("div")));
-    act(() => panel.render(<way.FromPanel />));
-    stops.push(() => panel.unmount());
-    await started(s, way.rootIn);
-    const seen: (string | null | undefined)[] = [];
-    for (const width of [NARROW, WIDE, NARROW, CLOSED, NARROW]) {
-      await s.open(width);
-      seen.push(layer()?.textContent);
-    }
-    expect(seen).toEqual(["cards", undefined, "cards", undefined, "cards"]);
-    expect(way.state.get().layer?.textContent).toBe("cards");
-  });
-});
 
 describe("the cards beside the Quick Access menu", () => {
   it("moves them at once when a development build changes their area", async () => {
@@ -273,7 +270,92 @@ describe("the cards beside the Quick Access menu", () => {
     expect(layer()).toBeNull();
   });
 
-  it("leaves the area to another copy that records play", async () => {
+  it("leaves the cards to the hub's copy, and draws them when it does not come", async () => {
+    const s = standIn();
+    const other = cardsTurn(s.channel, "quicklayer-hub", createStore({ state: { held: true } }));
+    s.lease.set({ state: { held: false, holder: "quicklayer-hub" } });
+    await started(s);
+    await s.open(NARROW);
+    expect(layer()).not.toBeNull();
+    other.lead(true);
+    act(() => other.offer(s.box));
+    expect([layer() === null, other.state.get().mine]).toEqual([false, false]);
+    await s.open(CLOSED);
+    act(() => other.offer(null));
+    await s.open(NARROW);
+    expect(layer()).toBeNull();
+    act(() => other.offer(s.box));
+    expect([layer(), other.state.get().mine]).toEqual([null, true]);
+    await s.open(CLOSED);
+    act(() => other.offer(null));
+    await s.open(NARROW);
+    await vi.waitFor(() => expect(layer()).not.toBeNull());
+  });
+
+  it("draws at once when the hub's copy turns its cards off or leaves", async () => {
+    const s = standIn();
+    const other = cardsTurn(s.channel, "quicklayer-hub", createStore({ state: null }));
+    other.lead(true);
+    await started(s);
+    await s.open(NARROW);
+    expect(layer()).toBeNull();
+    act(() => other.lead(false));
+    expect(layer()).not.toBeNull();
+    await s.open(CLOSED);
+    other.lead(true);
+    act(() => other.offer(s.box));
+    await s.open(NARROW);
+    expect(layer()).toBeNull();
+    act(() => other.leave());
+    expect(layer()).not.toBeNull();
+  });
+
+  it("leaves the cards to another copy while these are off, have no root or unload", async () => {
+    const s = standIn();
+    const other = cardsTurn(s.channel, "quicklayer-hub", createStore({ state: null }));
+    const { stop } = await started(s);
+    await s.open(NARROW);
+    act(() => other.offer(s.box));
+    choose(s, { showCards: false });
+    await vi.waitFor(() => expect([layer(), other.state.get().mine]).toEqual([null, true]));
+    act(() => other.offer(null));
+    choose(s, { showCards: true });
+    await vi.waitFor(() => expect(layer()).not.toBeNull());
+    act(() => other.offer(s.box));
+    expect(other.state.get().mine).toBe(false);
+    act(() => stop());
+    expect([layer(), other.state.get().mine]).toEqual([null, true]);
+
+    const bare = standIn();
+    const beside = cardsTurn(bare.channel, "quicklayer-hub", createStore({ state: null }));
+    await started(bare, () => undefined);
+    await bare.open(NARROW);
+    act(() => beside.offer(bare.box));
+    expect(beside.state.get().mine).toBe(true);
+  });
+
+  it("leaves failed cards to another copy, and tries again as the menu opens", async () => {
+    const s = standIn();
+    let fail = () => {};
+    const other = cardsTurn(s.channel, "quicklayer-hub", createStore({ state: null }));
+    await started(s, rootIn, undefined, (giveUp) => {
+      fail = giveUp;
+      return <p>cards</p>;
+    });
+    await s.open(NARROW);
+    act(() => fail());
+    expect(layer()).not.toBeNull();
+    act(() => other.offer(s.box));
+    expect([layer(), other.state.get().mine]).toEqual([null, true]);
+    act(() => other.giveUp());
+    expect(layer()).toBeNull();
+    await s.open(CLOSED);
+    act(() => other.leave());
+    await s.open(NARROW);
+    expect(layer()).not.toBeNull();
+  });
+
+  it("leaves the area to an older copy that records play", async () => {
     const s = standIn();
     await started(s);
     await s.open(NARROW);
@@ -302,5 +384,73 @@ describe("the cards beside the Quick Access menu", () => {
     await s.open(CLOSED);
     await s.open(NARROW);
     expect(layer()).toBeNull();
+  });
+});
+
+describe("the menu folded beside the cards", () => {
+  const TABS = { ...NARROW, narrow: 50 };
+
+  async function withFold(answer: Awaited<ReturnType<QuickAccessFold["fold"]>>) {
+    const s = standIn();
+    const layers: HTMLElement[] = [];
+    let end = () => {};
+    const menuFold = {
+      async fold(host: HTMLElement, onUnfold: () => void) {
+        layers.push(host);
+        end = onUnfold;
+        if (answer.ok) await s.open(TABS);
+        return answer;
+      },
+      unfold: vi.fn(),
+    };
+    let quickAccess: QuickAccessRoom | undefined;
+    const cards: BesideDeps["cards"] = (_, room) => {
+      quickAccess = room;
+      return <p>cards</p>;
+    };
+    const { stop } = await started(s, rootIn, undefined, cards, menuFold);
+    await s.open(NARROW);
+    return { ...s, stop, layers, menuFold, quickAccess, endFold: () => end() };
+  }
+
+  it("gives the cards its room, and takes it back as the fold ends", async () => {
+    const s = await withFold({ ok: true });
+    const onUnfold = vi.fn();
+    const before = layer();
+    expect(await s.quickAccess?.fold(onUnfold)).toEqual({ ok: true });
+    expect(s.layers).toEqual([before]);
+    expect(layer()?.style.width).toBe(`${innerWidth - 50 - 16}px`);
+    await s.open(NARROW);
+    act(() => s.endFold());
+    expect(onUnfold).toHaveBeenCalledOnce();
+    expect(layer()).toBe(before);
+    expect(layer()?.style.width).toBe(`${innerWidth - 348 - 16}px`);
+  });
+
+  it("leaves the cards where they are when it is refused", async () => {
+    const s = await withFold({ ok: false, reason: "wide" });
+    const width = layer()?.style.width;
+    expect(await s.quickAccess?.fold(() => {})).toEqual({ ok: false, reason: "wide" });
+    expect(layer()?.style.width).toBe(width);
+  });
+
+  it("is given back as the cards go or the plugin stops", async () => {
+    const s = await withFold({ ok: true });
+    await choose(s, { showCards: false });
+    expect(s.menuFold.unfold).toHaveBeenCalledOnce();
+    await choose(s, { showCards: true });
+    act(() => s.stop());
+    expect(s.menuFold.unfold).toHaveBeenCalledTimes(2);
+    expect(layer()).toBeNull();
+  });
+
+  it("follows the menu as the on-screen keyboard shortens it", async () => {
+    const s = await withFold({ ok: true });
+    const height = () => Number.parseFloat(layer()?.style.height ?? "");
+    const before = height();
+    vi.spyOn(s.box, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40, 300, 255));
+    s.box.dispatchEvent(new Event("transitionend"));
+    expect(height()).toBeLessThan(before);
+    expect(height()).toBe(295 - 56 - 16);
   });
 });

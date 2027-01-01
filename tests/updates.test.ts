@@ -47,6 +47,24 @@ describe("the update check", () => {
     expect(blind.open).toBeUndefined();
   });
 
+  it("asks no more after a stop, even when the check under way fails", async () => {
+    const s = standIn(null);
+    let fail = (): void => undefined;
+    s.call.mockImplementation(
+      () =>
+        new Promise((_, no) => {
+          fail = () => no(new Error("offline"));
+        }),
+    );
+    vi.useFakeTimers();
+    const stop = s.updates.follow();
+    stop();
+    fail();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    vi.useRealTimers();
+    expect(s.call).toHaveBeenCalledOnce();
+  });
+
   it("asks only once it follows the switches, and again when the channel changes", async () => {
     const s = standIn({ version: "1.2.0" });
     expect(s.call).not.toHaveBeenCalled();

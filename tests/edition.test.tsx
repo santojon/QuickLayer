@@ -1,19 +1,24 @@
 import * as React from "react";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { HistoryStore, type KeyValue } from "@shelveslabs/quicklayer-core";
+import {
+  HistoryStore,
+  KEEP_ALL_DAYS,
+  type KeyValue,
+  sharedLease,
+} from "@shelveslabs/quicklayer-core";
 import { SCENARIOS, seedHistory } from "@shelveslabs/quicklayer-core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LoaderPlugin, startEdition } from "../src/edition";
 import { counted, libraryAccess } from "../src/library-access";
 import type { Loader } from "../src/loader";
-import { STATS_PATH } from "../src/pages";
+import { PAGE_FREED, STATS_PATH } from "../src/pages";
 import { methodOf } from "../src/shape";
 
 const USER = "76561198000000001";
 
 // The panel's sections open, as this device remembers them.
-const OPEN = { cards: true, history: true };
+const OPEN = { cards: true, history: true, advanced: true };
 
 type Answers = Record<string, (args: Readonly<Record<string, unknown>>) => unknown>;
 
@@ -89,6 +94,28 @@ async function reloadOften(loader: Loader) {
   }
 }
 
+const button = (box: HTMLElement, text: string) =>
+  [...box.querySelectorAll<HTMLElement>(".sh-btn")].find((b) => b.textContent === text);
+
+const dataRow = (box: HTMLElement) =>
+  [...box.querySelectorAll<HTMLElement>(".sh-row")].find((row) =>
+    row.textContent?.startsWith("Manage data"),
+  );
+
+/** The statistics page as the panel's "Manage data" opens it. */
+async function dataPage(client: ReturnType<typeof standIn>) {
+  const plugin = start(client.loader);
+  await settled();
+  const box = document.createElement("div");
+  const root = createRoot(box);
+  await act(async () => root.render(plugin.content));
+  await act(async () => dataRow(box)?.click());
+  const page = client.routes.get(STATS_PATH) as () => ReactElement;
+  await act(async () => root.render(page()));
+  await settled();
+  return { box, root };
+}
+
 describe("the edition under the loader", () => {
   it("records into the backend's files and registers with the client", async () => {
     const client = standIn();
@@ -99,15 +126,199 @@ describe("the edition under the loader", () => {
     expect(client.call).toHaveBeenCalledWith("account_id", { steam_id: USER });
   });
 
-  it("keeps its restore points in the backend's files, under names the backend takes", async () => {
-    const client = standIn();
+  /** A client whose saved settings fail to read while `isGone`, and its history's store. */
+  function failingClient(settings: Readonly<Record<string, unknown>>) {
+    const state = { isGone: false };
+    const client = standIn({
+      read_value: ({ name }) => {
+        if (state.isGone && name === "settings/values") throw new Error("gone");
+        return client.values.get(String(name));
+      },
+    });
+    client.values.set("settings/values", settings);
+    const kv: KeyValue = {
+      get: async (key) => client.values.get(`history/${key}`),
+      set: async (key, value) => void client.values.set(`history/${key}`, value),
+      remove: async (key) => void client.values.delete(`history/${key}`),
+    };
+    const sessions = () => client.values.get("history/sessions") as readonly unknown[];
+    return { state, client, kv, sessions };
+  }
+
+  it("deletes no session while the saved retention cannot be read", async () => {
+    const { state, client, kv, sessions } = failingClient({ retentionDays: 365 });
+    const store = await HistoryStore.open(kv, { policy: { retentionDays: 365 } });
+    await seedHistory(store, SCENARIOS["week-of-play"], Date.now() - 60 * 86_400_000);
+    await store.flush();
+    start(client.loader);
+    await settled();
+    unloadAll();
+    const kept = sessions().length;
+    expect(kept).toBeGreaterThan(0);
+    state.isGone = true;
+    start(client.loader);
+    await settled();
+    expect(sessions()).toHaveLength(kept);
+    expect(client.values.get("settings/values")).toEqual({ retentionDays: 365 });
+  });
+
+  it("keeps the sessions below the default minimum until the saved one is read", async () => {
+    const { state, client, kv, sessions } = failingClient({ minSessionMinutes: 1 });
+    const store = await HistoryStore.open(kv);
+    await store.startRun();
+    const begun = Date.now() - 12 * 3_600_000;
+    for (const at of [0, 30, 60].map((minutes) => minutes * 60_000)) {
+      await store.append({ kind: "app.start", appId: 620 }, begun + at, at);
+      await store.append({ kind: "app.stop", appId: 620 }, begun + at + 120_000, at + 120_000);
+    }
+    await store.flush();
+    state.isGone = true;
     const plugin = start(client.loader);
     await settled();
+    state.isGone = false;
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(plugin.content));
+    await settled();
+    expect(sessions()).toHaveLength(3);
+    await act(async () => root.unmount());
+  });
+
+  it("looks for no update before the settings say whether it may", async () => {
+    const { state, client } = failingClient({ checkUpdates: false });
+    state.isGone = true;
+    const plugin = start(client.loader);
+    await settled();
+    state.isGone = false;
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(plugin.content));
+    await settled();
+    expect(client.call.mock.calls.map(([method]) => method)).not.toContain("latest_release");
+    await act(async () => root.unmount());
+  });
+
+  it.each([false, true])(
+    "tells of a damaged settings file and starts over only once confirmed, the hub's copy in use: %s",
+    async (inHub) => {
+      const replace = vi.fn(() => "values.damaged-1.json");
+      const { state, client } = failingClient({});
+      const answers: Answers = { is_value_damaged: () => true, set_value_aside: replace };
+      const { call } = client.loader;
+      const loader = {
+        ...client.loader,
+        call: async (method: string, args = {}) => answers[method]?.(args) ?? call(method, args),
+      };
+      state.isGone = true;
+      const hub = inHub && sharedLease(window).acquire("quicklayer-hub", vi.fn(), { leads: true });
+      const plugin = start(loader);
+      await settled();
+      const box = document.createElement("div");
+      const root = createRoot(box);
+      await act(async () => root.render(plugin.content));
+      expect(box.textContent?.includes("In use in ShelvesHub")).toBe(inHub);
+      expect(box.textContent).toContain("The settings file is damaged");
+      expect(box.textContent).toContain("are not being saved");
+      await act(async () => button(box, "Start over with the defaults")?.click());
+      expect(replace).not.toHaveBeenCalled();
+      await act(async () => button(box, "Use them")?.click());
+      await settled();
+      expect(replace).toHaveBeenCalledExactlyOnceWith({
+        name: "settings/values",
+        value: expect.objectContaining({ retentionDays: KEEP_ALL_DAYS, showCards: true }),
+      });
+      expect(box.textContent).not.toContain("The settings file is damaged");
+      await act(async () => root.unmount());
+      if (hub) hub.release();
+    },
+  );
+
+  /** A client whose backend is gone, as it answers `status`, until `isBack`. */
+  function goneClient(status: string) {
+    const gone = { isBack: false };
+    const client = standIn();
+    const { call } = client.loader;
+    const answers: Answers = { backend_status: () => status, start_backend: () => status };
+    const loader: Loader = {
+      ...client.loader,
+      call: async (method, args = {}) => {
+        if (gone.isBack) return call(method, args);
+        if (answers[method]) return answers[method](args);
+        throw new Error("the backend keeps stopping");
+      },
+    };
+    return { client, loader, gone };
+  }
+
+  const drawn = async (node: ReactElement) => {
     const box = document.createElement("div");
     const root = createRoot(box);
-    await act(async () => root.render(plugin.content));
-    const make = box.querySelector<HTMLElement>('[aria-label="Make a restore point"]');
-    expect(make).not.toBeNull();
+    await act(async () => root.render(node));
+    return { box, root };
+  };
+
+  it("says its program stopped instead of showing no history, and goes on once it runs", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { client, loader, gone } = goneClient("stopped");
+    const plugin = start(loader);
+    await settled();
+    const { box, root } = await drawn(plugin.content);
+    expect(box.textContent).toContain("QuickLayer's program stopped");
+    expect(box.textContent).not.toContain("Your settings could not be read");
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    const stats = await drawn(page());
+    expect(stats.box.textContent).toBe(
+      "QuickLayer's program stoppedUntil it runs again, nothing is read or saved. What is already saved stays as it is.Try again",
+    );
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(client.values.size).toBe(1);
+    gone.isBack = true;
+    await act(async () => button(box, "Try again")?.click());
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(box.textContent).not.toContain("program stopped");
+    expect(stats.box.textContent).toContain("Nothing recorded yet");
+    expect([...client.values.keys()]).toContain("history/meta");
+    for (const one of [root, stats.root]) await act(async () => one.unmount());
+    vi.useRealTimers();
+  });
+
+  it("says its program is missing, with nothing to try", async () => {
+    const plugin = start(goneClient("missing").loader);
+    await settled();
+    const { box, root } = await drawn(plugin.content);
+    expect(box.textContent).toContain("QuickLayer's program is not there");
+    expect(button(box, "Try again")).toBeUndefined();
+    await act(async () => root.unmount());
+  });
+
+  it("says the history could not be read, and reads it again as the panel opens", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const damaged = { isOver: false };
+    const client = standIn({
+      read_value: ({ name }) => {
+        if (name === "history/raw" && !damaged.isOver) throw new Error("not JSON");
+        return client.values.get(String(name));
+      },
+    });
+    const plugin = start(client.loader);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    const { box, root } = await drawn(plugin.content);
+    expect(box.textContent).toContain("The history could not be read");
+    await act(async () => root.unmount());
+    expect([...client.values.keys()].filter((name) => name.startsWith("history/"))).toEqual([]);
+    damaged.isOver = true;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    const again = await drawn(plugin.content);
+    await settled();
+    expect(again.box.textContent).not.toContain("The history could not be read");
+    expect([...client.values.keys()]).toContain("history/meta");
+    await act(async () => again.root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("keeps its restore points in the backend's files, under names the backend takes", async () => {
+    const client = standIn();
+    const { box, root } = await dataPage(client);
+    const make = button(box, "Make a restore point");
+    expect(make).toBeDefined();
     await act(async () => make?.click());
     await settled();
     const names = [...client.values.keys()];
@@ -127,24 +338,7 @@ describe("the edition under the loader", () => {
     expect(box.textContent).toContain("Statistics");
     expect(box.textContent).toContain("Show cards");
     expect(box.textContent).toContain("Cards' look");
-    // The cards are not reached from the panel by the controller.
-    expect(box.textContent).not.toContain("Go to the cards");
     await act(async () => root.unmount());
-  });
-
-  it("leads to the cards only in the panel layout, with a card to go to", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.stubGlobal("__QL_QA_PANEL__", "clean");
-    const client = standIn();
-    const plugin = start(client.loader);
-    await settled();
-    const box = document.createElement("div");
-    const root = createRoot(box);
-    await act(async () => root.render(plugin.content));
-    // Nothing played yet, and no menu open: no card beside it.
-    expect(box.textContent).not.toContain("Go to the cards");
-    await act(async () => root.unmount());
-    vi.unstubAllGlobals();
   });
 
   it("marks its icon in the loader's list while a newer version is out", async () => {
@@ -181,6 +375,36 @@ describe("the edition under the loader", () => {
     const root = createRoot(box);
     await act(async () => root.render(plugin.content));
     expect(box.textContent).toContain("Native integrations");
+    await act(async () => root.unmount());
+  });
+
+  it("offers the save reading off, asking the backend nothing of it", async () => {
+    const client = standIn();
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    const rows = [...box.querySelectorAll("[role=switch]")];
+    const row = rows.find((found) => found.outerHTML.includes("Read save progress"));
+    expect(row?.getAttribute("aria-checked")).toBe("false");
+    const asked = client.call.mock.calls.map(([method]) => method);
+    expect(asked.filter((method) => method.startsWith("game_progress_"))).toEqual([]);
+    await act(async () => root.unmount());
+  });
+
+  it("checks the list of save places once the reading was turned on", async () => {
+    const list = { list: "ready", known: 3, installed: 5, checkedAt: Date.UTC(2026, 11, 20) };
+    const client = standIn({ game_progress_refresh: () => list });
+    client.values.set("settings/values", { readSaves: true, savesAccepted: true });
+    client.values.set("panel/panel-sections", { saves: true });
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect(box.textContent).toContain("Saves known for 3 of 5 games");
+    expect(box.textContent).toContain("Ludusavi Manifest (CC BY-NC-SA 3.0)");
     await act(async () => root.unmount());
   });
 
@@ -229,21 +453,14 @@ describe("the edition under the loader", () => {
     await act(async () => root.unmount());
   });
 
-  it("opens the import from the panel's history, on the statistics page", async () => {
+  it("opens the history's data from the panel, and the import from there", async () => {
     const client = standIn();
-    const plugin = start(client.loader);
-    await settled();
-    const box = document.createElement("div");
-    const root = createRoot(box);
-    await act(async () => root.render(plugin.content));
-    const button = box.querySelector<HTMLElement>(
-      '[aria-label="Import history from QuickLayer or another program"]',
-    );
-    expect(button).not.toBeNull();
-    await act(async () => button?.click());
-    const page = client.routes.get(STATS_PATH) as () => ReactElement;
-    await act(async () => root.render(page()));
-    expect(box.querySelector(".sh-page")?.textContent).toMatch(/Import/);
+    const { box, root } = await dataPage(client);
+    const title = () => box.querySelector(".sh-page__title")?.textContent;
+    expect(title()).toBe("Manage data");
+    expect(button(box, "Back up everything")).toBeDefined();
+    await act(async () => button(box, "Import history")?.click());
+    expect(title()).toBe("Import history");
     expect([...client.values.keys()].filter((name) => name.startsWith("points/"))).toEqual([]);
     await act(async () => root.unmount());
   });
@@ -254,6 +471,35 @@ describe("the edition under the loader", () => {
     expect(client.routes.has(STATS_PATH)).toBe(true);
     const page = client.routes.get(STATS_PATH) as () => unknown;
     expect(page()).toBeTruthy();
+  });
+
+  it("leaves the Quick Access alone from the moment it is unloaded", async () => {
+    const client = standIn();
+    const menus = { m_eOpenSideMenu: 0, CloseSideMenus: vi.fn() };
+    const main = { BrowserWindow: window, m_MenuStore: menus, Navigate: vi.fn() };
+    Object.assign(window, {
+      SteamUIStore: { RunningApps: [], WindowStore: { GamepadUIMainWindowInstance: main } },
+    });
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    const row = dataRow(box);
+    const comesBack = async () => {
+      menus.m_eOpenSideMenu = 2;
+      await act(() => new Promise((done) => setTimeout(done, 120)));
+      menus.m_eOpenSideMenu = 0;
+    };
+    await act(async () => row?.click());
+    expect(main.Navigate).toHaveBeenCalledWith(STATS_PATH);
+    await comesBack();
+    expect(menus.CloseSideMenus).toHaveBeenCalledTimes(2);
+    await act(async () => row?.click());
+    plugin.onDismount();
+    await comesBack();
+    expect(menus.CloseSideMenus).toHaveBeenCalledTimes(3);
+    await act(async () => root.unmount());
   });
 
   it("reads the loader's navigation neither at the load nor while it draws", async () => {
@@ -336,6 +582,8 @@ describe("the edition under the loader", () => {
     await settled();
     const lease = Reflect.get(window, Symbol.for("quicklayer.capture-lease.v1"));
     expect(lease.line).toEqual([]);
+    const turn = Reflect.get(window, Symbol.for("quicklayer.cards-turn.v1"));
+    expect([turn.seats, turn.placed]).toEqual([[], []]);
     expect(Reflect.get(window, Symbol.for("quicklayer.engine-view.v1"))).toBeUndefined();
     expect(Reflect.get(window, Symbol.for("quicklayer.copy"))).toBeUndefined();
     expect([client.routes.size, client.registered.size]).toEqual([0, 0]);
@@ -351,6 +599,49 @@ describe("the edition under the loader", () => {
     expect(client.routes.size).toBe(1);
     expect(client.registered).toEqual(new Set(["lifetime", "suspend"]));
   });
+  it("gives way to the hub's copy, says so, reads no saves, and takes over when it leaves", async () => {
+    const refresh = vi.fn(() => null);
+    const client = standIn({ game_progress_refresh: refresh });
+    client.values.set("settings/values", { readSaves: true, savesAccepted: true });
+    const hub = sharedLease(window).acquire("quicklayer-hub", vi.fn(), { leads: true });
+    const plugin = start(client.loader);
+    await settled();
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    await act(async () => root.render(plugin.content));
+    expect([client.registered.has("lifetime"), refresh.mock.calls.length]).toEqual([false, 0]);
+    expect(client.routes.has(STATS_PATH)).toBe(false);
+    expect([...box.querySelectorAll(".sh-banner")].map((notice) => notice.textContent)).toEqual([
+      "In use in ShelvesHubThis copy stays idle while the one in ShelvesHub is active. Its settings are there.",
+    ]);
+    expect(box.querySelector(".sh-row, .sh-btn")).toBeNull();
+    await act(async () => hub.release());
+    expect([client.registered.has("lifetime"), refresh.mock.calls.length]).toEqual([true, 1]);
+    expect(client.routes.has(STATS_PATH)).toBe(true);
+    expect(box.textContent).not.toContain("In use in ShelvesHub");
+    await act(async () => root.unmount());
+  });
+
+  it("keeps its statistics page on screen as the hub's copy comes, until it is left", async () => {
+    const client = standIn();
+    start(client.loader);
+    await settled();
+    const freed = vi.fn();
+    window.addEventListener(PAGE_FREED, freed);
+    const page = client.routes.get(STATS_PATH) as () => ReactElement;
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(page()));
+    const hub = sharedLease(window).acquire("quicklayer-hub", vi.fn(), { leads: true });
+    await settled();
+    expect([client.routes.has(STATS_PATH), freed.mock.calls.length]).toEqual([true, 0]);
+    await act(async () => root.unmount());
+    await settled();
+    expect([client.routes.has(STATS_PATH), freed.mock.calls.length]).toEqual([false, 1]);
+    hub.release();
+    expect(client.routes.has(STATS_PATH)).toBe(true);
+    window.removeEventListener(PAGE_FREED, freed);
+  });
+
   it("offers its habits to Deck Shelves while it records, once per load, none left on unload", async () => {
     const client = standIn();
     const standing = new Set<string>();

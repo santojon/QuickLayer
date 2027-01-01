@@ -6,31 +6,56 @@ import {
   PanelContent,
   PanelIcon,
   type PanelLook,
+  type QuickAccessRoom,
   StatsPage,
+  useInCardsSide,
   useStore,
   useTranslator,
 } from "@shelveslabs/quicklayer-core/presentation";
-import { ShNavRow, ShProvider } from "@shelveslabs/ui";
+import { isInUse } from "@shelveslabs/quicklayer-core";
+import { ShBanner, ShProvider } from "@shelveslabs/ui";
 import { libraryCss } from "@shelveslabs/ui/css-text";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { version } from "../package.json";
-import { canEnter } from "./cards-way";
+import { BackendNotice } from "./backend-notice";
+import { CardStops, canEnter } from "./cards-way";
 import { type EditionContext, NAME, PLUGIN_ID, statsOpener } from "./context";
+import { SettingsNotice } from "./settings-notice";
 import { PanelTrialSection, TrialLook } from "./qa-panel";
 
 // The loader's route draws the page straight in the client's window, which has no scroller for it:
 // this one scrolls the page alone and lets its end clear the client's footer.
 const ROOM = { boxSizing: "border-box", height: "100%", overflowY: "auto" } as const;
 
+function useHubInUse({ lease }: EditionContext): boolean {
+  const { state } = useStore(lease);
+  if (!state || isInUse(state)) return false;
+  return state.held || state.holder !== null;
+}
+
 export function Panel({ ctx }: { readonly ctx: EditionContext }) {
   const t = useTranslator(ctx.i18n);
   const { tag } = useStore(ctx.i18n.state);
   useEffect(() => ctx.readUi(), [ctx]);
   useEffect(() => ctx.updates?.refresh(), [ctx]);
+  useEffect(() => void ctx.savedSettings.readAgain(), [ctx]);
+  useEffect(() => {
+    if (ctx.opening.state.get().hasFailed) void ctx.opening.open();
+  }, [ctx]);
+  const isHubInUse = useHubInUse(ctx);
+  if (isHubInUse) {
+    return (
+      <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
+        <ShBanner focusable state="info" title={t("panel.hub")}>
+          {t("panel.hub-detail")}
+        </ShBanner>
+        <BackendNotice ctx={ctx} t={t} />
+        <SettingsNotice ctx={ctx} t={t} />
+      </ShProvider>
+    );
+  }
   return (
     <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="qam" css={libraryCss}>
-      <ctx.cardsWay.FromPanel />
-      <CardsRow ctx={ctx} />
       {__QL_QA_PANEL__ && ctx.trial && <PanelTrialSection trial={ctx.trial} />}
       <PanelContent
         engine={ctx.engine}
@@ -46,11 +71,17 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
         nativeAreas={ctx.nativeAreas}
         tabs={ctx.tabs}
         openStats={statsOpener(ctx)}
-        openChanges={statsOpener(ctx, "changes")}
-        openShortSessions={statsOpener(ctx, "short-sessions")}
-        openImport={ctx.files && statsOpener(ctx, "import")}
+        openData={statsOpener(ctx, "data")}
+        back={ctx.panelBack.state}
         updates={ctx.updates}
+        saves={ctx.progress?.saves}
         ownTab={ctx.ownTab}
+        status={
+          <>
+            <BackendNotice ctx={ctx} t={t} />
+            <SettingsNotice ctx={ctx} t={t} />
+          </>
+        }
         name={NAME}
         version={version}
         locale={tag}
@@ -61,53 +92,36 @@ export function Panel({ ctx }: { readonly ctx: EditionContext }) {
 }
 
 // Whether the client has, by now, what the controller needs to go in and come back.
-function useWayIn({ fromPanel }: EditionContext["cardsUi"]): boolean {
+function useWayIn({ atSide }: EditionContext["cardsUi"]): boolean {
   const none = () => () => {};
-  return useSyncExternalStore(fromPanel.subscribe ?? none, () => canEnter(fromPanel));
+  return useSyncExternalStore(atSide.subscribe ?? none, () => canEnter(atSide));
 }
 
-// Whether there is a card to go to in the panel layout, the only one with a way in.
-function useCardsToEnter(ctx: EditionContext): boolean {
+// Whether there is a card that can take the focus: the note in place of the cards takes none.
+function useStops(ctx: EditionContext): boolean {
   const wayIn = useWayIn(ctx.cardsUi);
   const { paused } = useStore(ctx.engine.state);
-  const { cards } = useStore(ctx.cardsWay.state);
-  const { mode } = useStore(ctx.display.state).options;
-  const offered = wayIn && mode === "panel" && cards !== null && !paused;
-  return offered && ctx.engine.rankNow().cards.length > 0;
+  return wayIn && !paused && ctx.engine.rankNow().cards.length > 0;
 }
 
-/** Takes the focus to the cards beside the menu, which give it back here. */
-export function CardsRow({ ctx }: { readonly ctx: EditionContext }) {
+export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
   const t = useTranslator(ctx.i18n);
-  const row = useRef<HTMLDivElement>(null);
-  const shown = useCardsToEnter(ctx);
-  const { cardsFocus, cardsWay } = ctx;
-  useEffect(() => {
-    if (!shown) return undefined;
-    cardsWay.back(() => {
-      const stop = row.current?.querySelector<HTMLElement>(".sh-focusable");
-      // The row is still its own window's active element: focused again as it is, nothing hears it.
-      stop?.blur();
-      stop?.focus();
-    });
-    return () => cardsWay.back(null);
-  }, [cardsWay, shown]);
-  if (!shown) return null;
+  const { ready } = useStore(ctx.engine.state);
+  if (ready) return <StatisticsPage ctx={ctx} />;
   return (
-    <div ref={row}>
-      <ShNavRow
-        label={t("panel.cards.go")}
-        description={t("panel.cards.go-detail")}
-        onActivate={() => void cardsWay.enter(cardsFocus.focusCards)}
-      />
+    <div style={ROOM}>
+      <ShProvider pluginId={PLUGIN_ID} ui={ctx.ui} surface="page" css={libraryCss}>
+        <BackendNotice ctx={ctx} t={t} />
+      </ShProvider>
     </div>
   );
 }
 
-export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
+function StatisticsPage({ ctx }: { readonly ctx: EditionContext }) {
   const [start] = useState(() => ctx.route?.take());
   const [groups] = useState(() => ctx.groups?.());
   useEffect(() => ctx.readUi(), [ctx]);
+  useEffect(() => ctx.route?.keepWhileShown(), [ctx]);
   return (
     <div style={ROOM}>
       <StatsPage
@@ -116,7 +130,7 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
         name={NAME}
         ui={ctx.ui}
         css={libraryCss}
-        goBack={() => ctx.route?.back()}
+        goBack={() => (start?.screen === "data" ? ctx.panelBack.leave() : ctx.route?.back())}
         clientPlaytime={ctx.clientPlaytime}
         names={ctx.names}
         art={ctx.art}
@@ -131,13 +145,19 @@ export function Statistics({ ctx }: { readonly ctx: EditionContext }) {
   );
 }
 
-// In the panel layout the cards draw with a port of their own, so a touch never moves the client's
-// focus; in the others, as every root.
-function useCardsUi(ctx: EditionContext) {
+// Away from the side, the cards draw in the panel layout with a port of their own, so a touch never
+// moves the client's focus; in the others, as every root.
+function useApartUi(ctx: EditionContext) {
   const { mode } = useStore(ctx.display.state).options;
-  const { panel } = useStore(ctx.cardsWay.state);
-  if (mode !== "panel") return ctx.ui;
-  return panel ? ctx.cardsUi.fromPanel : ctx.cardsUi.apart;
+  return mode === "panel" ? ctx.cardsUi.apart : ctx.ui;
+}
+
+// At the side every layout takes the controller, and with no card to stop at nothing in the menu
+// leads there.
+function useCardsUi(ctx: EditionContext, atSide: boolean, stops: boolean) {
+  const apart = useApartUi(ctx);
+  if (!atSide) return apart;
+  return stops ? ctx.cardsUi.atSide : ctx.cardsUi.apart;
 }
 
 // The panel has its own background and a header over the cards.
@@ -146,14 +166,22 @@ const PANEL_LOOK: PanelLook = { filled: true };
 export function Cards({
   ctx,
   onError,
+  onGiveUp,
+  quickAccess,
 }: {
   readonly ctx: EditionContext;
   readonly onError: (error: unknown) => void;
+  readonly onGiveUp?: () => void;
+  readonly quickAccess?: QuickAccessRoom;
 }) {
-  const ui = useCardsUi(ctx);
+  const stops = useStops(ctx);
+  const atSide = useInCardsSide();
+  const ui = useCardsUi(ctx, atSide, stops);
+  if (!useStore(ctx.engine.state).ready) return null;
   const draw = (panel: PanelLook) => (
     <OverlayCardRoot
       onError={onError}
+      onGiveUp={onGiveUp}
       engine={ctx.engine}
       display={ctx.display}
       art={ctx.art}
@@ -162,13 +190,19 @@ export function Cards({
       names={ctx.names}
       reload={ctx.reload}
       actions={ctx.actions}
-      focus={ctx.cardsFocus}
+      reentry={ctx.progress?.reentry}
       ui={ui}
       panel={panel}
+      quickAccess={quickAccess}
     />
   );
-  if (__QL_QA_PANEL__ && ctx.trial) return <TrialLook trial={ctx.trial}>{draw}</TrialLook>;
-  return draw(PANEL_LOOK);
+  const drawn =
+    __QL_QA_PANEL__ && ctx.trial ? (
+      <TrialLook trial={ctx.trial}>{draw}</TrialLook>
+    ) : (
+      draw(PANEL_LOOK)
+    );
+  return atSide && stops ? <CardStops ui={ui}>{drawn}</CardStops> : drawn;
 }
 
 /** Three bars and a rail, as in assets/tab-icon.svg. */

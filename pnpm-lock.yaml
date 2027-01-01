@@ -169,6 +169,9 @@ importers:
       '@deck-shelves/api':
         specifier: 5.0.0
         version: 5.0.0
+      '@open-gaming-tools/game-progress':
+        specifier: link:../game-progress
+        version: link:../game-progress
       '@open-gaming-tools/steam':
         specifier: link:../steam
         version: link:../steam

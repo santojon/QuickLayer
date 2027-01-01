@@ -3,15 +3,16 @@
 of, and checks both, a scan for anything shaped like a secret or personal data among them.
 
 The zip holds one folder, the plugin's: the root files, dist/, the backend at its path in the tree,
-the compiled backend for the device with the notices of the crates in it, the panel's icon and the
-notices of the packages the bundle carries. Beside it go its manifest
-(where each file comes from), its bill of materials (CycloneDX) and the SHA-256 sums of the three.
+the compiled backend for Linux and Windows with the notices of the crates in it, the panel's icon
+and the notices of the packages the bundle carries. Beside it go its manifest (where each file
+comes from), its bill of materials (CycloneDX) and the SHA-256 sums of the three.
 
   package.py                 build the zip from an existing `pnpm run build`
   package.py --verify [zip]  only check a zip, and against its manifest when one is beside it
 """
 
 import json
+import platform
 import re
 import subprocess
 import sys
@@ -32,21 +33,15 @@ QA_MARKS = (
     b"QA library access",
 )
 BUNDLED = "dist/packages.json"
-BACKEND = [
-    "backend/quicklayer_bridge.py",
-    "backend/quicklayer_files.py",
-    "backend/quicklayer_play_chosen.py",
-    "backend/quicklayer_play_files.py",
-    "backend/quicklayer_play_tables.py",
-    "backend/quicklayer_reading.py",
-    "backend/quicklayer_updates.py",
-]
-# The compiled backend main.py starts, built for the device by `pnpm run build:backend`.
-PROGRAM = "bin/linux-x86_64/quicklayer-backend"
+BRIDGE = "backend/quicklayer_bridge.py"
+# The compiled backend main.py starts, built by `pnpm run build:backend`, and how each one begins.
+LINUX_PROGRAM = "bin/linux-x86_64/quicklayer-backend"
+WINDOWS_PROGRAM = "bin/windows-x86_64/quicklayer-backend.exe"
+PROGRAMS = {LINUX_PROGRAM: b"\x7fELF", WINDOWS_PROGRAM: b"MZ"}
 PROGRAM_NOTICES = "bin/THIRD_PARTY_NOTICES.md"
-BUILT = ["dist/index.js", BUNDLED, PROGRAM, PROGRAM_NOTICES]
-REQUIRED = [*ROOT_FILES, ICON, NOTICES, *BACKEND, *BUILT]
-EXECUTABLE = ("main.py", PROGRAM)
+BUILT = ["dist/index.js", BUNDLED, *PROGRAMS, PROGRAM_NOTICES]
+REQUIRED = [*ROOT_FILES, ICON, NOTICES, BRIDGE, *BUILT]
+EXECUTABLE = ("main.py", *PROGRAMS)
 # The licences a package the bundle carries, and the plugin itself, may be under.
 LICENSES = {"MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"}
 BINARIES = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
@@ -82,9 +77,13 @@ os.environ["DECKY_PLUGIN_SETTINGS_DIR"] = os.path.join(sys.argv[2], "settings")
 decky = sys.modules["decky"] = types.ModuleType("decky")
 decky.logger = logging.getLogger("decky")
 import main
-plugin = main.Plugin()
-asyncio.run(plugin.write_value({"name": "settings/values", "value": {"started": True}}))
-print(json.dumps(asyncio.run(plugin.read_value({"name": "settings/values"}))))
+async def run():
+    plugin = main.Plugin()
+    await plugin._main()
+    await plugin.write_value({"name": "settings/values", "value": {"started": True}})
+    print(json.dumps(await plugin.read_value({"name": "settings/values"})))
+    await plugin._unload()
+asyncio.run(run())
 """
 STARTED = '{"started": true}'
 
@@ -115,7 +114,7 @@ def build_problem(root: Path) -> str:
         "dist/packages.json is missing": not (dist / "packages.json").is_file(),
         "dist/ is a development build": any(dist.rglob("*.map")),
         "dist/ is a QA build": holds_qa(dist),
-        f"{PROGRAM} is missing": not (root / PROGRAM).is_file(),
+        **{f"{program} is missing": not (root / program).is_file() for program in PROGRAMS},
     }
     return next((problem for problem, found in problems.items() if found), "")
 
@@ -127,7 +126,7 @@ def files_in(folder: Path, under: Path) -> list[tuple[str, Path]]:
 
 def entries(root: Path) -> list[tuple[str, Path]]:
     """The tree's files the plugin needs, by their path in the plugin's folder."""
-    out = [(name, root / name) for name in [*ROOT_FILES, ICON, PROGRAM]]
+    out = [(name, root / name) for name in [*ROOT_FILES, ICON, *PROGRAMS]]
     out.append((PROGRAM_NOTICES, root / "native" / "THIRD_PARTY_NOTICES.md"))
     return out + files_in(root / "dist", root) + files_in(root / "backend", root)
 
@@ -203,9 +202,12 @@ def file_problems(files: dict[str, bytes]) -> list[str]:
     errors = [f"missing {name}" for name in REQUIRED if name not in files]
     if any(n.endswith(".map") for n in files):
         errors.append("the package carries sourcemaps (development build)")
-    binaries = [n for n, data in files.items() if data.startswith(BINARIES) and n != PROGRAM]
-    if PROGRAM in files and not files[PROGRAM].startswith(b"\x7fELF"):
-        errors.append(f"{PROGRAM} is not a Linux program")
+    binaries = [n for n, data in files.items() if data.startswith(BINARIES) and n not in PROGRAMS]
+    errors += [
+        f"{program} is not a program for its system"
+        for program, start in PROGRAMS.items()
+        if program in files and not files[program].startswith(start)
+    ]
     return errors + [f"{n} is an executable binary" for n in binaries]
 
 
@@ -316,10 +318,17 @@ def verify(root: Path, target: Path) -> int:
     return 0
 
 
+def can_start() -> bool:
+    """Whether the package holds a program for the system that builds it."""
+    return sys.platform in ("linux", "win32") and platform.machine().lower() in ("x86_64", "amd64")
+
+
 def start_problems(target: Path) -> list[str]:
     """The package's backend, unpacked on its own, starts and keeps a value."""
     with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(target) as zf:
         zf.extractall(folder)
+        for program in Path(folder).glob("*/bin/linux-x86_64/*"):
+            program.chmod(0o755)
         top = zf.namelist()[0].split("/", 1)[0]
         started = subprocess.run(
             [sys.executable, "-I", "-c", START, str(Path(folder) / top), folder],
@@ -345,7 +354,7 @@ def report(errors: list[str], done: str) -> int:
 def make(root: Path) -> int:
     problem = build_problem(root)
     if problem:
-        build = "`pnpm run build` and `pnpm run build:backend linux-x86_64`"
+        build = "`pnpm run build` and `pnpm run build:backend`"
         print(f"[package] {problem}: run {build} first", file=sys.stderr)
         return 2
     target = zip_path(root)
@@ -353,7 +362,12 @@ def make(root: Path) -> int:
     write_zip(root, target, composition.notices(root, packages))
     write_release_files(root, target, packages)
     print(f"[package] Created {target.name}, with its manifest, bill of materials and sums")
-    return verify(root, target) or report(start_problems(target), "The package's backend starts")
+    if problem := verify(root, target):
+        return problem
+    if not can_start():
+        print("[package] The package holds no program for this system: its backend was not started")
+        return 0
+    return report(start_problems(target), "The package's backend starts")
 
 
 def main(argv: list[str]) -> int:
