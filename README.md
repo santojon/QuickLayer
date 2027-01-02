@@ -93,10 +93,12 @@ of the Shelves Labs site says what each screen does.
 - Stacked against the menu (the default), as a list, as a grid of 2, 3, 4 or 6
   or as a panel beside the menu, with icons or without, in the client's look or
   QuickLayer's clean one; the settings are in the panel.
-- Selecting a card opens its game in the statistics; its menu also opens the
-  game's page, plays it or hides it from the cards. When something widens the
-  menu, like another plugin's column or the friends' chat, the cards step aside
-  until it narrows again. See [cards](docs/cards.md).
+- In any tab of the menu, left on the D-pad from the column of tabs goes to the
+  cards; right or B goes back to the tab.
+- Selecting a card opens its game's play and the way to the statistics; its
+  menu also opens the game's page, plays it or hides it from the cards. When
+  something widens the menu, like another plugin's column or the friends' chat,
+  the cards step aside until it narrows again. See [cards](docs/cards.md).
 
 ### Statistics
 
@@ -116,11 +118,13 @@ of the Shelves Labs site says what each screen does.
   After that, each day becomes a daily total per game, kept for two years.
 - The history stays under a fixed storage budget: past it, older sessions fold
   into daily totals first, and only then do the oldest totals go.
-- Capture can be paused with **Capture**, and the whole history deleted,
-  from the panel.
+- Capture can be paused with **Capture** in the panel's **History**; the
+  whole history is deleted on its **Manage data** page.
 - See [history](docs/history.md) for what is stored and where.
 
 ### Export and import
+
+**Manage data**, in the panel's **History**, opens the page with all of these:
 
 - **Export history** saves the history to a `quicklayer-history-<date>.json`
   file in a folder you pick under your home folder.
@@ -131,23 +135,23 @@ of the Shelves Labs site says what each screen does.
 - **Back up everything** saves the whole history with the settings to a
   `quicklayer-<date>.slvault` file; **Restore a backup** shows what it holds
   first. A restore point is saved before each import, restore and delete,
-  and you can make your own in the panel. When one cannot be saved, nothing
+  and you can make your own. When one cannot be saved, nothing
   changes unless you choose to go on without it.
 
 ### Panel and settings
 
 - The Quick Access panel says whether capture is on, paused or not available
-  and opens the statistics page; below, the cards, the notifications, the
-  history with its files, the update check and the native integrations fold,
-  and stay as you left them on this device. Its last line gives QuickLayer's
-  version.
+  and opens the statistics page; below, **Cards**, **Notifications**,
+  **History**, **Saves** and **Advanced** fold, and stay as you left them on
+  this device. Its last line gives QuickLayer's version.
 - While a game runs, the panel shows it with its time so far, its place among
   the week's sessions, how long its sessions usually last and the battery it
   has used, each only when the history and the readings can tell.
 - When more than one copy of QuickLayer runs in the same client, only one
-  records play. The panel of the other says "Recorded by another QuickLayer"
-  and shows that copy's history; it takes over, with that history, when the
-  first one stops.
+  records play. While the one in ShelvesHub is active, this panel says "In use
+  in ShelvesHub" and shows no settings; this copy takes over, with that history,
+  when that one stops. Only one of them draws the cards, and the other takes
+  over when that one can't.
 - A long session, a low battery, a session's summary and a failed save can
   show as the client's own notifications, each one turned on by you, with the
   game's icon and the kind of notice.
@@ -159,6 +163,20 @@ With native integrations on, two of the client's own Quick Access tabs can get
 a section, each turned on by you: Performance shows the running game with its
 session and today's time, only while a game runs, and Quick Settings the
 **Capture** switch.
+
+### Saves and Reentry
+
+- With **Read save progress** on, off until you accept what it reads, QuickLayer
+  looks at the names, sizes and times of a game's save files as its session
+  starts, while it runs and as it ends; no save is opened, copied or changed.
+  The save places, downloaded from GitHub as you turn it on, come from
+  [PCGamingWiki](https://www.pcgamingwiki.com/), through the
+  [Ludusavi Manifest](https://github.com/mtkennerly/ludusavi-manifest)
+  (CC BY-NC-SA 3.0).
+- **Reentry**, under it, opens the card of a game you come back to after a
+  break: how long since you last played, its last save and, if you want, your
+  achievements, until the session's first new save or until you shrink it. See
+  [cards](docs/cards.md#reentry).
 
 ### Deck Shelves
 
@@ -228,10 +246,11 @@ workflow; the manifest and the list can be checked the same way.
 ## Privacy
 
 Everything stays on the device, in the folder the loader gives the plugin:
-there is no analytics and no sign-in. Besides the game art the client has not
-cached, from Steam's image servers, the only request is the update check, on
-by default and off with **Check for updates** in the panel: on each load, when
-you change the check, and when you open the panel or the network comes back
+there is no analytics and no sign-in. The game art the client has not cached
+comes from Steam's image servers, and the list of save places from GitHub, once
+you turn the save reading on. The only other request is the update check, on by
+default and off with **Check for updates** in the panel's **Advanced**: on each load, when you
+change the check, and when you open the panel or the network comes back
 a minute or more after the last answer, the backend reads GitHub's public
 list of this repository's releases, sending nothing about you or your play. A
 check that fails is tried again twelve times in all, after a few seconds and
@@ -239,7 +258,7 @@ then each minute. The history does not keep your Steam ID; the backend
 turns it into an id of its own with a secret made on the first start, so the
 id leads nowhere outside this install.
 Exports are written, and imports read, only inside your
-home folder, and deleting the history from the panel removes it for good.
+home folder, and deleting the history on **Manage data** removes it for good.
 
 ## Documentation
 

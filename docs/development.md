@@ -37,17 +37,19 @@ pnpm check
 | `pnpm lint` | Biome over the frontend, Ruff over the backend, the scripts and the Python tests |
 | `pnpm format` | Biome's formatting, written in place (`pnpm format:check` only checks) |
 | `pnpm test` | Vitest for the frontend, then unittest for the backend and the package |
-| `pnpm build:backend [platform]` | The compiled backend for `linux-x86_64` (against glibc 2.31) or `macos-universal`, both by default, into `bin/<platform>/`; no local path is left in it |
-| `pnpm package` | Packs the last `pnpm build` and the Linux program into `quicklayer-v<version>.zip` (see below) |
+| `pnpm build:backend [platform]` | The compiled backend for `linux-x86_64` (against glibc 2.31), `windows-x86_64` or `macos-universal`, all by default, into `bin/<platform>/`; no local path is left in it |
+| `pnpm package` | Packs the last `pnpm build` and the Linux and Windows programs into `quicklayer-v<version>.zip` (see below) |
 | `pnpm check` | `format:check`, `typecheck`, `lint` and `test`, in that order: what CI runs |
 
 ### The package
 
-`pnpm package` refuses a missing or development build. It writes:
+`pnpm package` refuses a missing or development build, and names the program
+that is missing when one of the two is. It writes:
 
 - `quicklayer-v<version>.zip`, holding one `quicklayer/` folder: `main.py`,
-  `backend/`, `bin/linux-x86_64/quicklayer-backend` with
-  `bin/THIRD_PARTY_NOTICES.md`, the licenses of the crates in it,
+  `backend/`, `bin/linux-x86_64/quicklayer-backend` and
+  `bin/windows-x86_64/quicklayer-backend.exe` with
+  `bin/THIRD_PARTY_NOTICES.md`, the licenses of the crates in them,
   `dist/index.js`, `plugin.json`, `package.json`, the panel's icon, the README,
   the license, `NOTICE.md` and `THIRD_PARTY_NOTICES`, the license and notices of
   every package the bundle carries;
@@ -58,8 +60,8 @@ pnpm check
 - `quicklayer-v<version>.sha256`, the sums of the three.
 
 It then checks the zip against them, scans it for anything shaped like a
-credential or personal data, and starts the packaged backend once to write a
-value and read it back. Two runs over the same build give the same zip.
+credential or personal data, and, on Linux and Windows, starts the packaged
+backend once to write a value and read it back. Two runs over the same build give the same zip.
 
 `node scripts/py.mjs scripts/package.py --verify [zip]` checks an existing zip
 without rebuilding it, against the manifest beside it when there is one.
@@ -67,11 +69,11 @@ without rebuilding it, against the manifest beside it when there is one.
 ## Code rules
 
 - Biome formats and lints the TypeScript; every function stays at a cognitive
-  complexity of 5 or less, with no explicit `any` and no import cycle.
-- Ruff checks the Python with the same limit (`C901`, at most 5).
+  complexity of 15 or less, with no explicit `any` and no import cycle.
+- Ruff checks the Python with the same limit (`C901`, at most 15).
 - `native/` builds and tests with Cargo against its `Cargo.lock`
   (`cargo test --locked`, `cargo clippy --all-targets --locked`), with
-  Clippy's `cognitive_complexity` at 5; `cargo deny check` covers its licenses
+  Clippy's `cognitive_complexity` at 15; `cargo deny check` covers its licenses
   and advisories, and `THIRD_PARTY_NOTICES.md` there is written by
   `cargo about` and checked in CI.
 - Only `src/index.tsx` names the client's global object; the

@@ -23,6 +23,7 @@
   "license": "MIT",
   "dependencies": {
     "@deck-shelves/api": "5.0.0",
+    "@open-gaming-tools/game-progress": "link:../game-progress",
     "@open-gaming-tools/steam": "link:../steam",
     "@shelveslabs/data": "0.1.1",
     "@shelveslabs/quicklayer-core": "link:../quicklayer-core",

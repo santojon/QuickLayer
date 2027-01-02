@@ -11,7 +11,7 @@ issue.
   QuickLayer runs on. The plugin reads the loader's API and UI library at run time (found in
   `src/loader.ts` and used in `src/ui.ts`, `src/pages.ts`, `src/portals.tsx` and
   `src/edition.tsx`) for the Quick Access panel, menus, dialogs, the statistics page's route,
-  toasts and the calls to its Python backend, which the loader starts. Where the plugin's own way
+  toasts and the calls to the Python module the loader starts. Where the plugin's own way
   gives nothing, the loader stands in for it: its navigation moves to the statistics page and a
   game's page, leaves a page and closes the side menus; its library gives the focus target, the
   controller's button table, and the rows, buttons, text fields, choice row and section the UI
@@ -34,15 +34,26 @@ device, and an export goes to a file in the user's home folder. It loads game ar
 no local copy of from Steam's artwork CDNs, and the backend asks the GitHub API for the latest
 release to tell you of a newer version.
 
+## Save places
+
+Once you turn the save reading on, the backend finds each game's saves with the
+[Ludusavi Manifest](https://github.com/mtkennerly/ludusavi-manifest), compiled from
+[PCGamingWiki](https://www.pcgamingwiki.com/), and downloads it to the device from its official
+address; the package carries none of it. The wiki's text is under
+[CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/), so its data has no
+commercial use. The panel credits both where it shows the list.
+
 ## Dependencies
 
 The plugin's bundle carries `@shelveslabs/quicklayer-core` (sessions, history and the shared
 screens), `@shelveslabs/ui` (the components they are drawn with), `@open-gaming-tools/steam`
-(the reads of the Steam client) and `@deck-shelves/api` (the client that offers the history's
+(the reads of the Steam client), `@open-gaming-tools/game-progress` and
+`@open-gaming-tools/game-identity` (the saves, the achievements and a game's ids) and
+`@deck-shelves/api` (the client that offers the history's
 fields to Deck Shelves), all MIT. `THIRD_PARTY_NOTICES`, beside this file in the package,
 names each of them with its version and license and holds its license text and its own notices,
 among them the icon drawings the UI library credits. React is the one the Steam client already
 runs: the plugin reads it at run time and bundles none of it. The compiled backend, the core's
 with the update check, is built from Rust crates; `bin/THIRD_PARTY_NOTICES.md` in the package
-names each with its version and holds its license text. The Python backend that stands in for it
-uses only the standard library. Build and test tooling (Vite, TypeScript, Biome, Vitest, Ruff) never ships.
+names each with its version and holds its license text. The Python module that starts
+it uses only the standard library. Build and test tooling (Vite, TypeScript, Biome, Vitest, Ruff) never ships.

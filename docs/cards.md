@@ -31,8 +31,8 @@ Every colour and size of the cards is one of the core's `--ql-*` tokens, so a
 theme can restyle them.
 
 When something widens the menu, like another plugin's column or the friends'
-chat, the cards step aside until it narrows again. **Reload the cards** in the
-panel draws them anew.
+chat, the cards step aside until it narrows again. **Reload the cards**,
+last in the panel's **Cards**, draws them anew.
 
 ## When there is little to say
 
@@ -42,12 +42,36 @@ when capture is paused or not available.
 
 ## What a card does
 
-Selecting a card opens its game in the statistics. In the panel it opens the
-game's play beside the card, with **Open statistics** at the end, and a second
-touch closes it. With the controller, **Go to the cards**, on top of
-QuickLayer's panel, leads to them, and B or Right comes back.
+Selecting a card opens its game's play: the times of today, of the week and on
+the device, and **Open statistics** at the end. The panel also shows the last
+sessions, and the stack and the list the last one. The Quick Access menu moves
+aside until only its column of tabs shows, and the play opens beside the cards;
+where the menu cannot move, it opens over them. B or Right closes it, and for
+touch a second tap on the card in the panel, or **Back** in the other layouts.
+Touching a tab closes it too. With the controller, Left from the menu's column
+of tabs leads to the cards, whatever tab is open and in every layout, and B or
+Right comes back.
 
 The options button opens a menu with **See in QuickLayer**, **Game page**,
 **Play** (or **Back to the game** for the one running) and **Hide from the
 cards**; a card has no menu in the panel. A hidden game is listed at the end of
 the **Cards** section, with **Show** to bring it back.
+
+## Reentry
+
+With **Read save progress** and **Reentry** on, in the panel's **Saves**, a game
+you come back to opens its card as Reentry: how long since you last played it
+and how long since its last save. **Show after** sets the break, from the next
+day to 30 days.
+
+- In the panel beside the menu, the card also has your last session and your
+  journey so far. In every layout, selecting it opens the same.
+- **Achievements bar** puts your achievements under the card: the last
+  unlocked, then the closest to unlock. A hidden one you have not unlocked
+  keeps its name hidden.
+- It shrinks back to the usual card at the session's first new save, or with
+  **Shrink Reentry**: in the card's menu or, in the panel, in what selecting the
+  card opens. **Open Reentry**, in the same place, brings it back until the
+  session ends. **Keep it after Reentry** leaves the bar under the card.
+- Only the play of the signed-in account counts, and a game with no save found,
+  or with too many files to look at them all, shows no last save.

@@ -7,7 +7,7 @@ import type {
   QuickAccessTabContent,
   QuickAccessTabState,
 } from "@open-gaming-tools/steam";
-import { createStore, type Store } from "@shelveslabs/quicklayer-core";
+import { createStore, type Copies, type Store } from "@shelveslabs/quicklayer-core";
 import type { OwnTabPort } from "@shelveslabs/quicklayer-core/presentation";
 import type { ShSettingsPort } from "@shelveslabs/ui";
 
@@ -17,6 +17,7 @@ export interface OwnTabFrom {
   readonly tab: QuickAccessTab;
   readonly places: Pick<ClientPlaces, "quickAccessTabs" | "subscribe">;
   readonly settings: Pick<ShSettingsPort, "get" | "subscribe">;
+  readonly copies: Store<Copies>;
   readonly content: () => QuickAccessTabContent;
   /** Says where the tab stands, once for each state. */
   readonly tell: (what: string) => void;
@@ -61,8 +62,13 @@ export function ownTabOver(from: OwnTabFrom): OwnTab {
     told: new Set(),
     showing: false,
   };
+  const say = (ownTab: boolean) => {
+    if (from.copies.get().loader?.ownTab !== ownTab) from.copies.set({ loader: { ownTab } });
+  };
   const follow = () => {
-    turn(held, from.settings.get()[OWN_TAB_SWITCH] === true);
+    const isOn = from.settings.get()[OWN_TAB_SWITCH] === true;
+    say(isOn);
+    turn(held, isOn && from.copies.get().hub?.ownTab === undefined);
     offer(held);
   };
   const moved = (where: QuickAccessTabState) => {
@@ -75,12 +81,14 @@ export function ownTabOver(from: OwnTabFrom): OwnTab {
       follow();
       const stops = [
         from.settings.subscribe(follow),
+        from.copies.subscribe(follow),
         from.places.subscribe(() => offer(held)),
         from.tab.subscribe(moved),
       ];
       return () => {
         for (const stop of stops) stop();
         turn(held, false);
+        from.copies.set({ loader: undefined });
       };
     },
   };

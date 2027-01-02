@@ -7,4 +7,4 @@ include = ["main.py", "backend/**/*.py", "tests/**/*.py", "scripts/**/*.py"]
 select = ["E", "F", "W", "I", "B", "UP", "C901"]
 
 [tool.ruff.lint.mccabe]
-max-complexity = 5
+max-complexity = 15

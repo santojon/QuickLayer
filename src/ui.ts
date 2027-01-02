@@ -8,6 +8,7 @@
 // package reads it.
 import type { ClientUi } from "@open-gaming-tools/steam";
 import type { HostUiPort } from "@shelveslabs/ui";
+import type { OpenMenu } from "./options";
 import { isObject, memberOf, methodOf } from "./shape";
 
 const MEMBERS = {
@@ -74,6 +75,11 @@ export function libraryMembers(library: unknown): HostUiPort {
   };
 }
 
+type Choice = HostUiPort["choice"];
+
+const withOptions = (choice: Choice, over: ClientExtras["openOptions"]): Choice =>
+  choice?.openMenu && over ? { ...choice, openMenu: over(choice.openMenu) } : choice;
+
 const firstWith = (family: Family, name: string, sources: readonly HostUiPort[]) =>
   sources.map((source) => memberOf(source[family], name)).find((member) => member !== undefined);
 
@@ -111,6 +117,8 @@ export interface ClientExtras {
   readonly moveTo?: (element: Element) => boolean;
   /** Whether the focus may move to an element of the cards. */
   readonly mayMove?: (element: Element) => boolean;
+  /** The cards' own way to open the client's list of options. */
+  readonly openOptions?: (open: OpenMenu) => OpenMenu;
   readonly keyboard?: HostUiPort["keyboard"];
   /** The client's look, whose colours, corners and font the library gives its own pieces. */
   readonly look?: ClientLookSource;
@@ -125,9 +133,9 @@ export interface EditionUi {
   /** The own port without the client's look either: the library's pieces in the library's colours,
    *  as QuickLayer 0.2.1 drew every root. */
   readonly plain: HostUiPort;
-  /** The port of the cards the panel draws: the focus moves only by the controller. */
+  /** The port of the cards at the side of the menu: the focus moves only by the controller. */
   readonly cards: HostUiPort;
-  /** The port of the cards drawn apart from the panel, for touch: none of their stops is the
+  /** The port of the cards drawn apart from the menu, for touch: none of their stops is the
    *  client's, and no request moves the client's focus. */
   readonly touch: HostUiPort;
   /** Looks for the client's members still absent. */
@@ -178,6 +186,7 @@ export function editionUi(
     fill(own, new Set([...failed, ...CONTROLS]));
     fill(plain, new Set([...failed, ...CONTROLS]));
     fill(cards, failed, moveInCards);
+    cards.choice = withOptions(cards.choice as Choice, client.openOptions);
     fill(touch, new Set([...failed, "focus.FocusTarget"]), () => true);
     for (const listener of [...listeners]) listener();
   };

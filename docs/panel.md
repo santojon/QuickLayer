@@ -15,11 +15,14 @@ into sections.
   opens the statistics.
 - Whether capture is on, paused or not available, with the sessions of the last
   30 days.
-- **Statistics**, **Accounts** when more than one account played here, and
-  **Reload the cards**.
+- **Statistics**, and **Accounts** when more than one account played here.
+- A newer version, changes you made that no longer hold, and a history that is
+  read-only, kept only until the restart or waiting to be restored, each only
+  when there is one.
 
-Below, **Cards**, **Notifications**, **History**, **Native integrations** and
-**Additional features** fold, and stay as you left them on this device. Folded,
+Below, **Cards**, **Notifications**, **History**, **Saves** and **Advanced**
+fold, and stay as you left them on this device. The first time, **Cards** is
+open. Folded,
 a section shows how many of its switches you changed from the default, and
 **History** how long it keeps sessions. A section with a single switch is shown
 as that switch alone. See [cards](cards.md), [history](history.md) and
@@ -35,6 +38,27 @@ week, and a session that could not be saved. The length and the battery tell
 once per session, and only the copy of QuickLayer that records play tells.
 Each notification shows the game's icon with the kind marked at its corner,
 and the kind's icon alone when there is no game or no icon for it.
+
+## History and Manage data
+
+**History** has **Capture**, how long sessions are kept and **Manage data**,
+with the history's size. Selecting it opens a page of its own, and B comes back
+to that row of the panel. The page holds:
+
+- **Full backup**: back up everything, or restore a backup.
+- **The history alone**: export the history, or import one.
+- **Restore points**: the ones kept, each to restore or remove, and one more when
+  you want it.
+- **Fix**: the changes you made, and the short sessions to clean up.
+- **Delete history**, last, after a confirmation.
+
+See [history](history.md).
+
+## Advanced
+
+**Advanced** holds what is rarely changed: the short launches left out and the
+reopenings joined, the [native integrations](native-integrations.md), the
+update check and its beta channel, and QuickLayer's own tab.
 
 ## Updates
 
@@ -53,8 +77,31 @@ its page in the browser. **Dismiss** hides it until the next one.
 ## Own tab
 
 Where the client's Quick Access strip takes it, **Own tab (experimental)**, in
-**Additional features**, puts this panel in a tab of its own too, after the
+**Advanced**, puts this panel in a tab of its own too, after the
 client's performance tab. Turning it off takes the tab away.
+
+## Saves and Reentry
+
+**Read save progress** is off until you turn it on and accept what it reads: the
+names, sizes and times of a game's save files as its session starts, while it
+runs and as it ends, never what is in them. The list of save places is
+downloaded from GitHub as you turn it on, and it stays on the device, with what
+each session started from, after you turn the reading off. Once on, **Saves**
+says how many of your installed games the list of save places knows and when it
+was last checked; the list is checked again at the days you choose, as a session
+ends, or at once with **Check now**. The places come from
+[PCGamingWiki](https://www.pcgamingwiki.com/), through the [Ludusavi
+Manifest](https://github.com/mtkennerly/ludusavi-manifest) (CC BY-NC-SA 3.0). When
+the check fails, the section says so.
+
+**Erase what the reading keeps** turns the reading off and removes the list and
+what it noted of your saves from the device; no save is touched. It is there
+while the reading is off too, once you accepted it, and turning the reading on
+again asks as the first time. Another program that uses the same list downloads
+it again when it needs it.
+
+**Reentry**, under it, greets a game you come back to after the break you
+choose: see [cards](cards.md#reentry).
 
 ## When it does not record
 
@@ -62,5 +109,6 @@ When the client does not report games starting and stopping, the panel says
 capture is not available rather than recording wrong sessions.
 
 When more than one copy of QuickLayer runs in the same client, only one records
-play. The panel of the other says **Recorded by another QuickLayer** and shows
-that copy's history; it takes over when the first one stops.
+play. While the one in ShelvesHub is active, this panel says **In use in
+ShelvesHub** and shows only that and what needs attention here, such as a damaged
+settings file; this copy takes over when that one stops.

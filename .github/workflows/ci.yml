@@ -37,6 +37,7 @@ jobs:
         with:
           toolchain: stable
           components: clippy, rustfmt
+          targets: x86_64-pc-windows-gnu
 
       # The Linux program links against an older glibc than the runner's, through zig.
       - name: Install zig and cargo-zigbuild
@@ -79,19 +80,25 @@ jobs:
           git diff --exit-code THIRD_PARTY_NOTICES.md
 
       - run: pnpm run build
-      - run: pnpm run build:backend linux-x86_64
+      - run: pnpm run build:backend linux-x86_64 windows-x86_64
       - run: pnpm run package
 
-  # The macOS program needs Apple's linker and frameworks; its runner is costly, so it runs once
-  # the repository is public.
-  macos-backend:
+  # These runners are costly, so they run once the repository is public.
+  other-backends:
+    name: backend (${{ matrix.os }})
     if: github.event.repository.visibility == 'public'
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -100,7 +107,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
         with:
           toolchain: stable
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin, x86_64-apple-darwin' || '' }}
 
       # plugin-sdk is private; the organization's GitHub App reads it.
       - name: Token that reads plugin-sdk
@@ -118,11 +125,16 @@ jobs:
         env:
           SIBLINGS_TOKEN: ${{ steps.sdk.outputs.token }}
 
+      # The core's crate takes the save reading's through its node_modules.
+      - name: Install the core's packages
+        run: pnpm --dir ../quicklayer-core install --frozen-lockfile
+
       - name: Test the backend
         working-directory: native
         run: cargo test --locked
 
       - name: Build the universal program
+        if: matrix.os == 'macos-latest'
         run: node scripts/backend.mjs macos-universal
 
   # The merge commit of a release pull request gets its tag here, once its check passed on it;

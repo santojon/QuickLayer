@@ -36,3 +36,27 @@ fn main() {
     quicklayer_plugin_backend::register(&mut backend, updates(&context));
     backend.serve();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn offers_pre_releases_only_to_who_saved_that_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        assert!(!beta_wanted(&values));
+        for (saved, wanted) in [
+            (json!(true), true),
+            (json!(false), false),
+            (json!("yes"), false),
+        ] {
+            let settings = json!({"betaChannel": saved});
+            values.write("settings/values", &settings).unwrap();
+            assert_eq!(beta_wanted(&values), wanted);
+        }
+        std::fs::write(dir.path().join("settings/values.json"), "{").unwrap();
+        assert!(!beta_wanted(&values));
+    }
+}

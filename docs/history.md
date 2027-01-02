@@ -43,9 +43,10 @@ into its daily total when the session folds.
 
 ## Capture and delete
 
-The panel's **History** section holds how long sessions are kept, the shortest
-launch that counts, the history's size and where it is saved, its files and
-its restore points. Folded, its title still says how long sessions are kept.
+The panel's **History** section holds **Capture**, how long sessions are kept
+and **Manage data**, the page with the history's files, its restore points and
+where it is saved. Folded, its title still says how long sessions are kept. The
+shortest launch that counts is in **Advanced**.
 
 <p align="center">
   <img src="../assets/screenshots/history-section.png" alt="The panel's History section" width="320">
@@ -53,7 +54,7 @@ its restore points. Folded, its title still says how long sessions are kept.
 
 **Capture**, on by default, records new sessions. Paused, nothing new is
 recorded, what is already there stays, and it stays paused after a restart.
-**Delete history**, last in the section, removes every session, daily total and
+**Delete history**, last on **Manage data**, removes every session, daily total and
 correction from the device, after a confirmation.
 
 A history saved by a newer version of QuickLayer than the one installed opens
@@ -89,9 +90,16 @@ it. A change to several files at once, as when old sessions fold into daily
 totals, goes through the journal: cut halfway, it opens as the history before
 it or after it.
 
+While `values.json` does not read, the panel says so, no change is saved, no
+session is deleted or folded, and the update check waits. A damaged file is
+replaced only once you choose what to go on with, the settings of the newest
+restore point that has them or the defaults, and stays beside the new one as
+`values.damaged-1.json`. Either way the whole history is kept and sessions count
+from 1 minute on, until you choose otherwise.
+
 ## The export file
 
-**Export history**, on the **History file** row, writes one JSON document,
+**Export history**, under **The history alone** on **Manage data**, writes one JSON document,
 `quicklayer-history-<date>.json`, to a folder you pick under your home folder.
 The same history always exports the same text.
 
@@ -161,7 +169,7 @@ a session imported on one device keeps its id when it is exported again from
 there, so passing a file between devices never counts play twice. Entries
 older than two years are left out.
 
-**Import history** opens the import on the statistics page, which also finds
+**Import history** opens the import's own page, which also finds
 the play history other programs keep on the device, or reads a file picked
 from one of them, and shows what it would add before anything is stored. It
 reads a copy and never writes in the other program's folder. The games linked
@@ -169,17 +177,19 @@ to its entries are kept for each program, ready for its next import.
 
 ## Full backup and restore points
 
-**Back up everything**, on the **Full backup** row, writes one
+**Back up everything**, under **Full backup** on **Manage data**, writes one
 `quicklayer-<date>.slvault` file, of up to 8 MiB, with the whole history and
 the panel's settings. **Restore a backup** shows what the file holds before
 anything changes; its history merges as an import does, and its settings come
 back only when you ask.
 
 Before an import, a restore and **Delete history**, QuickLayer saves a restore
-point in `points/`. When one cannot be saved, nothing changes, and the panel
+point in `points/`. When one cannot be saved, nothing changes, and the page
 offers **Continue without a restore point** to go on all the same. The five
-newest automatic points stay, and every point you make in the panel stays until
-you remove it. A point brings back the history and the pause, not the settings.
+newest automatic points stay, and every point you make yourself stays until
+you remove it. **Remove**, on a point's row, takes away any of them, the
+automatic ones too. A point brings back the history and the pause, not the
+settings.
 When the history no longer reads, the panel offers the newest point before
 anything starts over: **Restore it** brings it back, **Start over** begins an
 empty history.

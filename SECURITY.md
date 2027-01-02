@@ -45,9 +45,11 @@ Usually out of scope, unless they lead to a practical exploit:
 
 - **What leaves the device.** There is no analytics and no sign-in. Besides
   game art the Steam client has not cached, from Steam's image servers, the
-  only request is the update check, on by default: it reads the public list of
-  this repository's releases and sends nothing about you or your play. Turn
-  **Check for updates** off in the panel and it is never made.
+  requests are the update check, on by default, which reads the public list of
+  this repository's releases, and the list of save places, only once you turn
+  the save reading on. Neither sends anything about you or your play. Turn
+  **Check for updates** or **Read save progress** off in the panel and it is
+  never made.
 - **The update check.** On each load, when the check or its channel changes,
   and when you open the panel or the network comes back a minute or more after
   the last answer, the backend asks `api.github.com` for the releases:
@@ -85,11 +87,27 @@ Usually out of scope, unless they lead to a practical exploit:
   A file that holds a key, by the backend's own list, is refused, whoever
   asks, in an archive too, and so is anything in the loader's data and
   settings folders.
-- **Your Steam account ID is not stored.** The backend turns it into a
+- **Saves are looked at, never opened.** With **Read save progress** on, off
+  until you accept what it reads, the backend finds the save files of the games
+  installed here and reads only their names, sizes and times, as each session
+  starts, while it runs and as it ends. To know where each game saves it
+  downloads the Ludusavi Manifest over HTTPS from `raw.githubusercontent.com`
+  as you turn the reading on, and checks it again at the days you choose, up to
+  64 MiB, and keeps it in `open-gaming-tools/game-progress/`, in the system's
+  data folder (`~/.local/share` on Linux, `~/Library/Application Support` on
+  macOS, `%LOCALAPPDATA%` on Windows), which other programs may share. What each
+  session started from stays in the plugin's own data folder. Both stay when you
+  turn the reading off, until you choose **Erase what the reading keeps** in the
+  panel. No save is opened, copied or changed.
+- **Your Steam account ID stays out of the history.** The backend turns it into a
   32-character id with a random secret made on the first start and kept
   beside the history. The id stays the same for one account on this install
   and leads nowhere outside it; exports and backups carry the id, not the
-  Steam ID.
+  Steam ID. With the save reading on, what a session started from lists the
+  paths of that game's saves, and Steam keeps some of them in a folder named
+  after the account. The list is removed as the session ends; one left behind,
+  as by turning the reading off in the middle of a session, stays on this device
+  only, until you erase what the reading keeps.
 - **No code from the network.** The plugin runs no code it downloads, and the
   backend runs no other program. Other plugins run in the same Steam process
   and can call the backend's methods; each checks its arguments as described
@@ -97,7 +115,8 @@ Usually out of scope, unless they lead to a practical exploit:
 - **Few dependencies.** The frontend bundles the QuickLayer core and the
   libraries it is built on (listed with their licenses in the package's
   `THIRD_PARTY_NOTICES` and its `.cdx.json`) and uses the Steam client's own
-  React; the backend uses the Python standard library only.
+  React; the compiled backend is built from Rust crates, listed with their licenses
+  beside it, and the Python module that starts it uses the standard library only.
 
 ## Limits
 

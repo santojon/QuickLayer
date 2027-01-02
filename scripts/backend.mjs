@@ -12,9 +12,11 @@ const PROGRAM = "quicklayer-backend";
 
 // The Linux program links against glibc 2.31, so it starts on systems older than the build one.
 const LINUX = "x86_64-unknown-linux-gnu";
+const WINDOWS = "x86_64-pc-windows-gnu";
 const MAC = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
 
-export const binary = (platform) => join(root, "bin", platform, PROGRAM);
+const fileOf = (platform) => (platform.startsWith("windows") ? `${PROGRAM}.exe` : PROGRAM);
+export const binary = (platform) => join(root, "bin", platform, fileOf(platform));
 
 // Crates taken by `path` from outside the plugin, the core's and the SDK's, each under its own name.
 function outsideCrates() {
@@ -45,7 +47,8 @@ function cargo(args) {
     throw new Error(`cargo ${args.join(" ")} failed`);
 }
 
-const built = (target) => join(crate, "target", target, "release", PROGRAM);
+const output = process.env.CARGO_TARGET_DIR ?? join(crate, "target");
+const built = (target, file = PROGRAM) => join(output, target, "release", file);
 
 function place(from, platform) {
   mkdirSync(dirname(binary(platform)), { recursive: true });
@@ -57,25 +60,34 @@ function linux() {
   place(built(LINUX), "linux-x86_64");
 }
 
+function windows() {
+  cargo(["zigbuild", "--target", WINDOWS]);
+  place(built(WINDOWS, `${PROGRAM}.exe`), "windows-x86_64");
+}
+
 function mac() {
   for (const target of MAC) cargo(["build", "--target", target]);
   const dir = mkdtempSync(join(tmpdir(), "quicklayer-"));
   const out = join(dir, PROGRAM);
-  const lipo = spawnSync("lipo", ["-create", "-output", out, ...MAC.map(built)], {
-    stdio: "inherit",
-  });
+  const lipo = spawnSync(
+    "lipo",
+    ["-create", "-output", out, ...MAC.map((target) => built(target))],
+    {
+      stdio: "inherit",
+    },
+  );
   if (lipo.status !== 0) throw new Error("lipo failed");
   place(out, "macos-universal");
   rmSync(dir, { recursive: true, force: true });
 }
 
-const BUILDS = { "linux-x86_64": linux, "macos-universal": mac };
+const BUILDS = { "linux-x86_64": linux, "windows-x86_64": windows, "macos-universal": mac };
 
 export function buildBackend(platforms = Object.keys(BUILDS)) {
   for (const platform of platforms) {
     if (!BUILDS[platform]) throw new Error(`no build for ${platform}`);
     BUILDS[platform]();
-    console.log(`[ok] bin/${platform}/${PROGRAM}`);
+    console.log(`[ok] bin/${platform}/${fileOf(platform)}`);
   }
 }
 

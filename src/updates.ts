@@ -207,6 +207,7 @@ export function updatesOver(
       const stop = settings.subscribe(changed);
       return () => {
         stop();
+        checks++;
         clearTimeout(retry);
       };
     },

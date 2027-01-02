@@ -1,7 +1,7 @@
-// The notices the user turned on, as toasts on the loader's toaster, only while this copy records
-// play here: the copy that holds the capture is the one that tells. Each toast shows the game's
-// icon with the notice's kind marked on it, or the kind's icon alone.
-import { followNotices, type Notice, noticeRules } from "@shelveslabs/quicklayer-core";
+// The notices the user turned on, as toasts on the loader's toaster, only while this copy is the
+// one in use here. Each toast shows the game's icon with the notice's kind marked on it, or the
+// kind's icon alone.
+import { followNotices, isInUse, type Notice, noticeRules } from "@shelveslabs/quicklayer-core";
 import { NoticeImage, noticeImage, noticeText } from "@shelveslabs/quicklayer-core/presentation";
 import { createElement } from "react";
 import { version } from "../package.json";
@@ -17,7 +17,7 @@ export function toastNotices(
   settings: Settings,
   warn: (what: string, error?: unknown) => void,
 ): () => void {
-  const rules = () => (ctx.lease.get().state?.held ? noticeRules(settings.port.get()) : null);
+  const rules = () => (isInUse(ctx.lease.get().state) ? noticeRules(settings.port.get()) : null);
   const show = (notice: Notice) => {
     const text = noticeText(notice, ctx.i18n.t, NAME, ctx.names);
     if (!toast({ ...text, logo: noticeImage(notice, ctx.art) }))

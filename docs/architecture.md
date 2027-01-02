@@ -25,8 +25,7 @@ This repository is the plugin that runs the core under Decky Loader. It holds:
 - the **link to Deck Shelves**, which offers it the core's habit fields and
   play history over a period;
 - the **backend**, the core's compiled one with this plugin's update check,
-  started by a small Python module that keeps the same methods in Python for
-  where the program is missing.
+  started by a small Python module that only hands the calls to it.
 
 ```mermaid
 flowchart TB
@@ -43,7 +42,7 @@ flowchart TB
         entry["Entry and bindings<br/>(this repository)"]
         core["QuickLayer core<br/>sessions, history, statistics, views"]
         bridge["main.py"]
-        backend["Backend<br/>bin/, or backend/ in Python"]
+        backend["Compiled backend<br/>bin/"]
     end
 
     frontend -->|"loads"| entry
@@ -71,7 +70,10 @@ flowchart TB
 | notices | `src/notices.ts`, `src/loader.ts` | the core's notices and the update notice on the first toaster lent: the entry's object, the connected one, then the library's; with none, only the log. Each carries the core's notice picture in place of the logo |
 | `TabSectionsPort` | `src/tab-sections.ts` | the places in the client's Performance and Quick Settings tabs, from `@open-gaming-tools/steam`'s Quick Access sections, and the sections drawn there |
 | `CardActions` | `src/actions.ts` | what a card does: the statistics, the game's page and its start through the client's own calls (else the page by its path), back to the running game, leaving the game out |
+| `CardsSidePort` | `src/cards-side.ts` | the left side of the Quick Access, from `@open-gaming-tools/steam`'s sides, where the controller reaches the cards from any tab |
+| `QuickAccessRoom` | `src/beside.ts` | the menu folded to its tabs by `@open-gaming-tools/steam` while a card's play is open, and the cards' element over the room it leaves |
 | `OwnTabPort` | `src/own-tab.ts` | QuickLayer's own tab in the Quick Access strip, from `@open-gaming-tools/steam`, while the panel's switch is on, once the client's Quick Access strip is drawn |
+| `SavesPort`, `ReentryPort` | `src/progress.ts` | the saves, through the compiled backend with `@open-gaming-tools/game-progress`'s client, the achievements from the client's app store, and the core's save reading and Reentry over both |
 | `UpdatesPort` | `src/updates.ts`, `src/pages.ts` | a newer release, through the backend, its page opened in the system's browser through the client, and the version dismissed on this device |
 | `KeyValue` (device) | `src/storage.ts` | the panel's open sections and the dismissed version, in the backend's `panel` folder |
 | `Clock`, `Scheduler` | the core's `systemClock`, `systemScheduler` | the time and the one timer |
@@ -87,13 +89,7 @@ every account, capture not available.
 ```
 main.py                 the backend's entry: the methods the frontend calls, handed to the program
 backend/
-├── quicklayer_bridge.py the compiled backend, started once and asked over its input
-├── quicklayer_files.py the plugin's files, the export and import, the account's id
-├── quicklayer_play_chosen.py a play history file the user picked
-├── quicklayer_play_files.py the play history other programs keep on the device, found and copied
-├── quicklayer_play_tables.py the tables asked for, read from such a copy
-├── quicklayer_reading.py one reading at a time: its time limit, its stop, why it is refused
-└── quicklayer_updates.py the newest release above the installed version
+└── quicklayer_bridge.py starts the compiled backend, hands it the calls and starts it again
 native/                 the compiled backend: the core's crate and the update check and download
 scripts/backend.mjs     builds it into bin/<platform>/quicklayer-backend
 src/
@@ -105,6 +101,7 @@ src/
 ├── copies.ts           the teardown each copy leaves for the next one
 ├── storage.ts          the key-value port over the backend, with a call limit
 ├── settings.ts         the declared settings over the backend's `settings` folder
+├── settings-notice.tsx what the panel says while the saved settings do not read
 ├── account.ts, battery.ts, locale.ts, art.ts, files.ts
 │                       the other bindings
 ├── play-import.ts      the way to another program's play history, for the core's importers
@@ -113,16 +110,20 @@ src/
 ├── tab-sections.ts     the client's tabs as places for the core's sections
 ├── actions.ts          what a card does
 ├── own-tab.ts          the panel again, in a tab of its own in the Quick Access strip
+├── progress.ts         the save reading and Reentry over the backend and the client's achievements
 ├── updates.ts          the update check over the backend and the settings
 ├── pages.ts            the statistics page's route, opened through the client's main window or
 │                       the loader's navigation, and the system's browser
 ├── beside.ts           the cards' place beside the Quick Access menu, in the client's main window
+├── cards-side.ts       the cards' place at the left side of the menu, for the controller
+├── cards-way.tsx       the focus to the cards at that side and back
 ├── portals.tsx         the roots of the cards and of the tab sections: the client's own, or a
 │                       portal drawn by a component the loader keeps in the client's tree
 ├── ui.ts               the client pieces the UI library draws with, from the client first and
 │                       the loader's library next, the client's look, and the focus moved to the
 │                       main window
 ├── panel.tsx           the panel, the page, the cards and the panel's icon
+├── panel-back.ts       the way back to the panel from the page one of its rows opened
 ├── context.ts          what the views are handed
 ├── shape.ts            reads of values whose shape is not known
 └── i18n/               the plugin's catalogs joined with the core's
@@ -177,41 +178,85 @@ The cards show only while the menu is open and narrow, in the area left of the m
 client's top and bottom bars; the stack sits against the menu at the top, and the panel joins the
 menu, as tall as the area. Their sizes and colours are the core's `--ql-*` tokens, so a theme that
 sets them reaches the cards. A wide menu means something holds the room beside it, another plugin's
-column or the friends' chat, so the cards step aside until it narrows again. They also stay away
-while another copy of QuickLayer records play: that copy draws its own.
+column or the friends' chat, so the cards step aside until it narrows again.
 
-In the panel layout the controller reaches the cards. The client closes the Quick Access menu when
-the main window's navigation takes the focus, so while QuickLayer's panel shows, the cards are a
-portal drawn from it, part of its navigation (`src/cards-way.tsx`), and the panel's first row leads
-to them. The row is there only with a card to go to, and while the client gives its focus target
-and the codes of A and of the directions. The client answers a press in the panel's window, and a
-press on a card reaches the main one, so A and the directions are answered there. While another tab
-shows, the cards are drawn on their own, with stops the client does not know, and a touch opens a
-game's play without moving the client's focus.
+With two copies of QuickLayer in the client, one of them draws the cards (the core's `cardsTurn`),
+whichever records play: the hub's, whenever its cards are on. As the menu opens this copy gives it a
+moment to come, and draws them itself when it does not, turns its cards off, fails to draw them or
+unloads. A hub's copy that comes with these cards showing draws them the next time the menu opens. A
+copy whose cards failed tries again after the menu closes; one alone with nowhere to draw them asks
+again as the menu changes. A copy older than this takes no part: one of this edition draws its own
+while it records play, and one of the hub's whenever the hub shows them. This copy leaves the cards
+to an older one that records play.
+
+The controller reaches the cards at the left side of the menu (`src/cards-side.ts`): left from the
+column of tabs, in any tab and every layout, with no tab of QuickLayer's needed. The steam package
+draws them there inside the menu's own navigation, as one focus target around the cards, and right
+or B gives the focus back to where it was. With no card that can take the focus, as while capture
+is paused, left does nothing. The focus of cards that leave goes back to the menu.
+
+Where the client has no such side, or does not draw the cards there a moment after they come, they
+are drawn on their own, with stops the client does not know, and a touch opens a game's play without
+moving the client's focus. `src/cards-way.tsx` takes the focus the cards on their own had to those
+at the side as it comes, and keeps a button held down from leaving them.
 
 ## One capture per client
 
 Two copies of QuickLayer in the same client would count every session twice.
 The capture lease, which comes with the core, keeps one record on the client's
-global object: the first copy that asks holds the capture, the others wait in
-line and follow it. When the holder gives the capture up, the next one in line
-takes it and starts its own capture. A copy loaded again takes the place its
-earlier copy had.
+global object, and with this copy and the hub's both on, the hub's is the one
+in use: it records play, gives the notices, reads the saves and offers the
+history to Deck Shelves. This copy takes over when the hub's unloads, is turned
+off or cannot record, and gives it back when it returns. A copy loaded again
+takes the place its earlier copy had, and one older than this keeps the
+capture until it unloads.
 
-A copy that does not hold the lease records nothing. Its panel says so and
-draws the holder's history, which the holder shares on the same object, read
-only: pausing capture, deleting, importing and correcting stay with the
-holder. When the holder unloads, it leaves its export there, and the copy that
-takes over imports it the usual way, which never counts a session twice.
+The statistics page follows the copy in use as well, since one address in the
+client takes one page. This copy takes its page away once the hub's is in use
+and registers it again when that one goes. A page open at the time stays until
+the user leaves it, and opening it from this panel brings it back for that visit.
+
+The capture changes hands only between sessions. With a game open, or closed
+less than ten minutes before, when opening it again goes on with its session,
+the copy that records it goes on to the end; the hub's is in use meanwhile for
+all the rest. Pausing one pauses both, and both panels say so, until capture is
+resumed in either: a copy that was off at the time starts with the last choice.
+What is played meanwhile stays out of the history, however short the pause: the
+session ends as it begins, and the game goes on in another.
+
+A copy that does not hold the lease records nothing. While the hub's is in use,
+this one's panel only says so, with its own troubles. What else it draws reads
+the holder's history, which the holder shares on the same object, read only:
+deleting, importing and correcting stay with the holder.
+
+Each copy keeps a history of its own. As two meet, and as the capture changes
+hands, each brings what it lacks of the other's, the notes and the user's
+changes too, and a session already there is never counted again. The signed-in
+account has an id of its own in each copy, so what comes in takes the one it has
+here; other accounts stay apart. A copy that unloads leaves its history for the
+other, with the game still open as far as it was played; one older than this
+finds only what is over. When one record of a play has all the other tells of,
+the fuller one stays and the other goes, with its note moved to the one that
+stays. When each has minutes of its own, both stay, and the other copy's leaves
+out the minutes told here, in one an earlier version brought too. A session
+closed or cut less than ten minutes before may still go on, so what meets it
+comes in later.
+
+Deleting the history deletes it in both; a game open at the time goes on from
+there in a session of its own. A copy that was off at the time deletes its own
+as they meet. Of a session the deletion falls in, closed or not, it keeps the
+part after it, with its share of the time. A daily total that began before the
+deletion goes whole, as it does not say how much came after. A copy that never
+meets the other again keeps it all, and is to be deleted from its own panel.
 
 ## Deck Shelves
 
 The core's `./deck-shelves` entry turns each game's habits into six Deck
 Shelves fields for conditions and sorts, answers Deck Shelves' history queries
 over a period, and registers both through `@deck-shelves/api`'s client, which
-the bundle carries. They are offered only while this copy holds the capture
-lease and taken back when it loses it or unloads: the copy that records is the
-one whose history they read, and Deck Shelves takes one integration per name.
+the bundle carries. They are offered only while this copy is the one in use,
+and taken back when the hub's is or this one unloads: Deck Shelves takes one
+integration per name.
 
 The client queues the registration when Deck Shelves is not loaded yet, and
 Deck Shelves keeps it across its own reloads and updates, mounting it again
@@ -222,18 +267,22 @@ offers its own.
 ## The backend
 
 `main.py` is the module the loader starts. It starts the compiled backend,
-`bin/linux-x86_64/quicklayer-backend`, once, with the folders the loader gives
+`bin/linux-x86_64/quicklayer-backend` or `bin/windows-x86_64/quicklayer-backend.exe`, with the folders the loader gives
 the plugin, and hands each call to it as one JSON line on its input; the
 program is the core's backend with the update check and download of this
-plugin. Where the program is missing, does not start or stops, the same methods
-run in Python, from `backend/`, with the same answers. On unload the program's
+plugin. A program that ends is started again at the next call, four times a
+minute at most; the calls it had not answered fail. Past that limit, or with no
+program in the package, every call fails and the panel, the statistics page and
+the notice in them say so, with a button that starts it again; nothing is shown
+as if the history were empty, and nothing is written. On unload the program's
 input is closed and it is given 5 seconds to end before it is killed. The
-methods take one object of named arguments and run their file work off the
-loader's event loop:
+methods take one object of named arguments:
 
 | Method | What it does |
 |---|---|
 | `read_value`, `write_value`, `remove_value` | one JSON file per name, `<folder>/<key>.json`, in the plugin's folder |
+| `is_value_damaged`, `set_value_aside` | whether a value's file is there and does not read; and a copy of it kept beside as `<key>.damaged-<n>.json`, with the value given saved in its place |
+| `backend_status`, `start_backend` | answered by `main.py`: `running`, `stopped` or `missing`; and the same once the program was started again, whatever the limit |
 | `account_id` | 32 hex characters derived from the Steam ID with this install's secret |
 | `start_folder` | the folder the file picker starts in, inside the home folder |
 | `list_folder` | one folder's subfolders and files, without hidden ones, for the file picker |
@@ -242,6 +291,7 @@ loader's event loop:
 | `read_play_history` | given a `place`, an `account`, a `format` and the `tables` with their columns, that database as one JSON text: `{ok, text}`, or `{ok: false, reason}` with a fixed code |
 | `read_chosen_play` | given a `path` in the home folder, the `endings` read and the names `never` read, the text of an export, or the tables of a database or of an `archive` that packs one, answered the same way |
 | `stop_play_reading` | ends the reading going on, which answers `stopped` |
+| `game_progress_*` | given an `app_id`, the names, sizes and times of an installed game's save files and what a session changed in them, and the list of save places: the methods of `@open-gaming-tools/game-progress` |
 | `latest_release` | the newest release above the installed version, a pre-release only while the channel the settings saved is the beta one, or nothing; with its package, the release's `.zip`, and the package's digest |
 | `download_release` | given a `version`, saves the package of that release, when it is newer than the installed one and offered on the channel the settings saved, in `~/Downloads` (else `~/Desktop`), once its SHA-256 matches the release's digest: `{ok, path}`, or `{ok: false, error}` with a code the panel tells in a sentence of its own |
 
@@ -262,9 +312,8 @@ and none starts once it is gone, so the panel never says nothing was saved
 while a file is still arriving. The file arrives under a temporary name and
 is moved to the free name only once it is checked; a download that fails
 leaves neither the temporary file nor the name it claimed behind. The
-certificate is always verified: by the program against the Mozilla roots it
-carries, in Python against the system's bundle as well as Python's own. Neither
-runs what it fetches.
+certificate is always verified against the Mozilla roots the program carries,
+and nothing fetched is run.
 
 The plugin's folder is the settings folder the loader gives it. Every write
 goes to a temporary file beside the target and is moved into place, so a
@@ -305,10 +354,10 @@ A refusal is a code, and nothing of the file or of the account goes to the log:
 | `unsafe` | an archive that names paths outside it, holds links or repeats a name |
 | `too-large`, `too-many` | past the limits above |
 | `no-room` | no space on the device for the copy |
-| `unsupported` | this Python comes without SQLite |
 | `busy` | another reading is going on |
 | `stopped`, `timed-out` | ended before it was done |
 | `bad-request` | a part of the request is missing or is not one the backend takes |
 
 The frontend gives up on a call that has waited 30 seconds, longer than any
 write the backend makes, so only a backend that is gone ends a call that way.
+The save reading's calls wait 60 seconds, as its list may take 30 to download.

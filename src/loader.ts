@@ -29,8 +29,11 @@ const libraryOf = (scope: object) =>
 const connected = (scope: object) => methodOf(memberOf(scope, CONNECTION), "connect")?.(1, NAME);
 
 // `callPluginMethod` wraps the answer as `{ result }`; `call` answers it as it is.
-const unwrapped = (answer: unknown) =>
-  memberOf(answer, "result") !== undefined ? memberOf(answer, "result") : answer;
+function unwrapped(answer: unknown) {
+  const result = memberOf(answer, "result");
+  if (memberOf(answer, "success") === false) throw new Error(String(result ?? "the call failed"));
+  return result !== undefined ? result : answer;
+}
 
 function callOf(api: unknown): Call {
   const wrapped = methodOf(api, "callPluginMethod");

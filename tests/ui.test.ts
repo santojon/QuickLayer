@@ -111,6 +111,19 @@ describe("the pieces the UI library draws with", () => {
     expect(typeof ui.port.dialogs?.open).toBe("function");
   });
 
+  it("opens a list from the cards their own way, and from the panel the client's", () => {
+    const own = vi.fn();
+    const ui = editionUi(mountedWith({}).mounted, library, vi.fn(), { openOptions: () => own });
+    ui.cards.choice?.openMenu?.("a card's");
+    expect(own).toHaveBeenCalledWith("a card's");
+    expect(library.showContextMenu).not.toHaveBeenCalled();
+    ui.port.choice?.openMenu?.("the panel's");
+    expect(library.showContextMenu).toHaveBeenCalledWith("the panel's");
+    expect(
+      editionUi(mountedWith({}).mounted, {}, vi.fn(), { openOptions: () => own }).cards.choice,
+    ).toMatchObject({ openMenu: undefined });
+  });
+
   it("lends the library's rows, picker row and section", () => {
     const { port } = editionUi(mountedWith({}).mounted, library, vi.fn());
     for (const [path, member] of Object.entries(lentControls)) {

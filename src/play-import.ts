@@ -39,7 +39,6 @@ const REASONS = [
   "too-large",
   "too-many",
   "no-room",
-  "unsupported",
   "busy",
   "stopped",
   "timed-out",
